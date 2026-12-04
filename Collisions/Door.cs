@@ -21,6 +21,7 @@ public class Door
     public DoorType Type { get; private set; }
     public bool IsLocked => Type == DoorType.Locked;
     public bool IsBombable => Type == DoorType.Bombable;
+    public bool WasBombed { get; private set; }
 
     public Door(Rectangle bounds, string nextDoor, string nextRoom, string id = "", string type = "Open", string direction = "")
     {
@@ -57,16 +58,22 @@ public class Door
     public bool TryBomb(Rectangle blastBounds)
     {
         if (!IsBombable || !Bounds.Intersects(blastBounds)) return false;
+        WasBombed = true;
         RestoreOpening();
         return true;
     }
 
     public void RestoreOpening() => Type = DoorType.Open;
+    public void RestoreBombed()
+    {
+        WasBombed = true;
+        Type = DoorType.Open;
+    }
 
     public static DoorType ParseType(string type)
     {
-        if (string.IsNullOrWhiteSpace(type))
-            return DoorType.Open;
+        //if (string.IsNullOrWhiteSpace(type))
+          //  return DoorType.Open;
 
         return type.Trim().ToLowerInvariant() switch
         {
