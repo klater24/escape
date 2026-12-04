@@ -46,6 +46,7 @@ public class Room
     public string Id { get; }
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
+    private readonly Texture2D _doorsAtlas;
 
     public Room(
         RoomData data,
@@ -53,6 +54,7 @@ public class Room
         ContentManager content,
         Texture2D itemAtlas,
         Texture2D exteriorTexture,
+        Texture2D doorsAtlas,
         Player player,
         IInventory inventory,
         Action<int> addRupees,
@@ -65,6 +67,7 @@ public class Room
         MapPosition = new Point(data.MapX, data.MapY);
         _data = data;
         _blockAtlas = blockAtlas;
+        _doorsAtlas = doorsAtlas;
         _content = content;
         _itemAtlas = itemAtlas;
         _player = player;
@@ -176,7 +179,7 @@ public class Room
     }
     private void CreateBlock(string type, Vector2 position, float scale)
     {
-        bool isSolid = type is "stone" or "brick" or "metal";
+        bool isSolid = type is "water" or "brick" or "metal";
 
         _blocks.Add(new Block(
             _blockAtlas,
@@ -419,6 +422,14 @@ private void CreateTileMap()
                 case "B":
                     CreateBlock("brick", position, tileScale);
                     break;
+                
+                case "N":
+                    CreateBlock("metal", position, tileScale);
+                    break;
+
+                case "V":
+                    CreateBlock("water", position, tileScale);
+                    break;
                 //enemies
                 case "E":
                     CreateTileEnemy("Run", position);
@@ -541,8 +552,27 @@ private bool HasDoor(string direction)
     return false;
 }
 
-private bool HasVisibleDoor(string direction) => _doors.Any(door =>
-    door.Direction.Equals(direction, StringComparison.OrdinalIgnoreCase) && !door.IsBombable);
+private DoorAppearance GetDoorAppearance(string direction)
+{
+    Door? door = _doors.FirstOrDefault(door =>
+        door.Direction.Equals(
+            direction,
+            StringComparison.OrdinalIgnoreCase));
+
+    if (door == null)
+        return DoorAppearance.Wall;
+
+    if (door.WasBombed)
+        return DoorAppearance.BlownOpen;
+
+    return door.Type switch
+    {
+        DoorType.Open => DoorAppearance.Door,
+        DoorType.Locked => DoorAppearance.Locked,
+        DoorType.Bombable => DoorAppearance.Wall,
+        _ => DoorAppearance.Wall
+    };
+}
 
 public IEnumerable<ISolidCollider> BombableWalls => _doors
     .Where(door => door.IsBombable)
@@ -563,15 +593,10 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
     {
         _exterior.Draw(spriteBatch);
 
-        bool hasUpDoor = HasVisibleDoor("Top");
-        bool hasLeftDoor = HasVisibleDoor("Left");
-        bool hasRightDoor = HasVisibleDoor("Right");
-        bool hasDownDoor = HasVisibleDoor("Bottom");
-
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasUpDoor, "up");
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasLeftDoor, "left");
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasRightDoor, "right");
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasDownDoor, "down");
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Top"), DoorDirection.Up);
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Left"), DoorDirection.Left);
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Right"), DoorDirection.Right);
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Bottom"), DoorDirection.Down);
 
         foreach (Block tile in _floorTiles)
             tile.Draw(spriteBatch);
