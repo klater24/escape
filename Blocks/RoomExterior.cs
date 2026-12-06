@@ -3,11 +3,27 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace escape.Levels;
 
+    public enum DoorAppearance
+    {
+        Wall,
+        Door,
+        Locked,
+        Puzzle,
+        BlownOpen
+    }
+    public enum DoorDirection
+    {
+        Up,
+        Left,
+        Right,
+        Down
+    }
 public class RoomExterior
 {
     private readonly Texture2D _texture;
     private readonly Vector2 _position;
     private readonly float _scale;
+
 
     public RoomExterior(Texture2D texture, Vector2 position, float scale = 2f)
     {
@@ -16,48 +32,27 @@ public class RoomExterior
         _scale = scale;
     }
 
-public void DrawOpening(
-    SpriteBatch spriteBatch,
-    Texture2D blockAtlas,
-    bool hasDoor,
-    string direction)
-{
-    Rectangle source = direction switch
+    public void DrawOpening( SpriteBatch spriteBatch, Texture2D doorsAtlas, DoorAppearance appearance, DoorDirection direction)
     {
-        "up" => hasDoor
-            ? new Rectangle(320, 0, 32, 32)
-            : new Rectangle(448, 0, 32, 32),
+        const int doorSize = 32;
 
-        "left" => hasDoor
-            ? new Rectangle(352, 0, 32, 32)
-            : new Rectangle(480, 0, 32, 32),
+        Rectangle source = new Rectangle((int)appearance * doorSize, (int)direction * doorSize, doorSize, doorSize);
 
-        "right" => hasDoor
-            ? new Rectangle(384, 0, 32, 32)
-            : new Rectangle(512, 0, 32, 32),
+        Vector2 markerPosition = direction switch
+        {
+            DoorDirection.Up => new Vector2(112, 0),
+            DoorDirection.Left => new Vector2(0, 72),
+            DoorDirection.Right => new Vector2(224, 72),
+            DoorDirection.Down => new Vector2(112, 144),
 
-        "down" => hasDoor
-            ? new Rectangle(416, 0, 32, 32)
-            : new Rectangle(544, 0, 32, 32),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(direction))
+        };
 
-        _ => throw new ArgumentException(
-            $"Unknown direction: {direction}")
-    };
+        Vector2 drawPosition = _position + markerPosition * _scale;
 
-    Vector2 markerPosition = direction switch
-    {
-        "up" => new Vector2(112, 0),
-        "left" => new Vector2(0, 72),
-        "right" => new Vector2(224, 72),
-        "down" => new Vector2(112, 144),
-        _ => throw new ArgumentException(
-            $"Unknown direction: {direction}")
-    };
-
-    Vector2 drawPosition = _position + markerPosition * _scale;
-
-    spriteBatch.Draw(blockAtlas, drawPosition, source, Color.White, 0f, Vector2.Zero, _scale, SpriteEffects.None, 0f);
-}
+        spriteBatch.Draw(doorsAtlas, drawPosition, source, Color.White, 0f, Vector2.Zero, _scale, SpriteEffects.None, 0f);
+    }
 
 
     public void Draw(SpriteBatch spriteBatch)

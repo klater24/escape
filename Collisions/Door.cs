@@ -8,7 +8,8 @@ public enum DoorType
 {
     Open,
     Locked,
-    Bombable
+    Bombable,
+    Bombed
 }
 
 public class Door
@@ -21,6 +22,7 @@ public class Door
     public DoorType Type { get; private set; }
     public bool IsLocked => Type == DoorType.Locked;
     public bool IsBombable => Type == DoorType.Bombable;
+    public bool WasBombed => Type == DoorType.Bombed;
 
     public Door(Rectangle bounds, string nextDoor, string nextRoom, string id = "", string type = "Open", string direction = "")
     {
@@ -56,12 +58,18 @@ public class Door
 
     public bool TryBomb(Rectangle blastBounds)
     {
-        if (!IsBombable || !Bounds.Intersects(blastBounds)) return false;
-        RestoreOpening();
+        if (!IsBombable || !Bounds.Intersects(blastBounds))
+            return false;
+
+        Type = DoorType.Bombed;
         return true;
     }
 
     public void RestoreOpening() => Type = DoorType.Open;
+    public void RestoreBombed()
+    {
+        Type = DoorType.Bombed;
+    }
 
     public static DoorType ParseType(string type)
     {

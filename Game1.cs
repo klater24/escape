@@ -37,7 +37,7 @@ public class Game1 : Game
     public IGameTransition Transitions { get; set; } = new ImmediateGameTransition();
     public IInventoryScreen InventoryScreen { get; set; } = null!;
     private StateScreen _stateScreen = null!;
-
+    private Texture2D _doorsAtlas;
     public int Rupees { get; private set; } = 0;
     private SpriteFont _hudFont = null!;
     private HUD _hud = null!;
@@ -78,7 +78,6 @@ public class Game1 : Game
     protected override void Initialize()
     {
         Inventory = new Inventory();
-        Inventory.AddItem(ItemType.Bomb, Inventory.BombCapacity);
         RegisterResettable(Inventory);
         base.Initialize();
     }
@@ -101,7 +100,7 @@ public class Game1 : Game
         _itemAtlas = Content.Load<Texture2D>("zeldaitems");
         _projectileAtlas = Content.Load<Texture2D>("zelda");
         _bossAtlas = Content.Load<Texture2D>("boses");
-        
+        _doorsAtlas = Content.Load<Texture2D>("Textures/Blocks/doors");
 
         // Load the PixelPack block tiles
         _blockAtlas = Content.Load<Texture2D>("Textures/Blocks/PixelPack_Block_Atlas");
@@ -121,7 +120,7 @@ public class Game1 : Game
         _projectiles = new ProjectileManager(projectileFactory, _audio);
         RegisterResettable(_projectiles);
 
-        _levelManager = new LevelManager(_blockAtlas, Path.Combine(Content.RootDirectory, "Levels"),
+        _levelManager = new LevelManager(_blockAtlas, _doorsAtlas, Path.Combine(Content.RootDirectory, "Levels"),
                                             Content, _itemAtlas, _player, _exteriorTexture, Inventory, AddRupees, _audio);
         ((BasicInventoryScreen)InventoryScreen).DungeonMap = _levelManager.DungeonMap;
         _hud.DungeonMap = _levelManager.DungeonMap;
@@ -264,7 +263,6 @@ public class Game1 : Game
         Transitions.Cancel();
         Rupees = 0;
         _resetCoordinator.Reset();
-        Inventory.AddItem(ItemType.Bomb, Inventory.BombCapacity);
         InventoryScreen.Reset();
         States.Reset();
     }

@@ -26,7 +26,8 @@ public class LevelManager : IGameResettable
     private readonly IInventory _inventory;
     private readonly HashSet<string> _collectedItems = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _bombedPassages = new(StringComparer.OrdinalIgnoreCase);
-
+    private readonly HashSet<string> _unlockedPassages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Texture2D _doorsAtlas;
     private static string PassageKey(string roomId, Door door)
     {
         string source = $"{roomId}:{door.Direction}";
@@ -65,10 +66,11 @@ public class LevelManager : IGameResettable
             .ToList();
     }
 
-    public LevelManager(Texture2D blockAtlas, string levelsDirectory, ContentManager content,
+    public LevelManager(Texture2D blockAtlas, Texture2D doorsAtlas, string levelsDirectory, ContentManager content,
                             Texture2D itemAtlas, Player player, Texture2D exteriorTexture, IInventory inventory, Action<int> addRupees, Audio audio)
     {
         _blockAtlas = blockAtlas;
+        _doorsAtlas = doorsAtlas;
         _levelsDirectory = levelsDirectory;
         _content = content;
         _itemAtlas = itemAtlas;
@@ -82,17 +84,22 @@ public class LevelManager : IGameResettable
         LoadRoom(StartingRoom);
     }
 
-    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(CurrentRoom))]
     public void LoadRoom(string roomId)
     {
         string filePath = Path.Combine(_levelsDirectory, $"{roomId}.json");
         RoomData data = RoomParser.Load(filePath);
         DungeonMap.MarkExplored(roomId);
 
-        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _player, _inventory, _addRupees, roomId, _collectedItems, _audio);
+        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _doorsAtlas, _player, _inventory, _addRupees, roomId, _collectedItems, _audio);
         foreach (Door door in CurrentRoom.Doors)
-            if (door.IsBombable && _bombedPassages.Contains(PassageKey(roomId, door)))
+        {
+            string passage = PassageKey(roomId, door);
+
+            if (door.IsBombable && _bombedPassages.Contains(passage))
+                door.RestoreBombed();
+            else if (_unlockedPassages.Contains(passage))
                 door.RestoreOpening();
+        }
 
         _currentSpawn = new Vector2(data.SpawnX, data.SpawnY);
         _player.Position = _currentSpawn;
@@ -160,9 +167,15 @@ public class LevelManager : IGameResettable
                 door.NextDoor);
 
             // Validate the destination before spending a key.
+            bool wasLocked = door.IsLocked;
+
             if (!door.TryUnlock(_inventory)) return false;
 
+            if (wasLocked)
+                _unlockedPassages.Add(PassageKey(CurrentRoom.RoomId, door));
+
             ChangeRoom(door.NextRoom, spawnPosition);
+
             return true;
         }
         catch (InvalidOperationException)
@@ -225,6 +238,7 @@ public void CheckDoorTransitions()
         _doorTransitioned = false;
         _collectedItems.Clear();
         _bombedPassages.Clear();
+        _unlockedPassages.Clear();
         DungeonMap.Reset();
         LoadRoom(StartingRoom);
     }
