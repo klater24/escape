@@ -38,6 +38,15 @@
       "DestinationDoor": "Left",
       "SpawnX": 600,
       "SpawnY": 240
+    },
+    {
+      "Direction": "Left",
+      "Id": "Room1.Left",
+      "Type": "Open",
+      "DestinationRoom": "Room5",
+      "DestinationDoor": "Right",
+      "SpawnX": 114,
+      "SpawnY": 240
     }
   ]
 }

@@ -1,0 +1,38 @@
+{
+  "Id": "Room8",
+  "MapX": -1,
+  "MapY": 2,
+  "RoomType": "TopDown",
+  "Name": "Room8",
+  "SpawnX": 250,
+  "SpawnY": 250,
+  "TileMap": [
+    "(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)",
+    "(0)(0)(0)(0)(0)(0)(R)(0)(0)(0)(0)(0)",
+    "(0)(0)(N)(0)(M)(0)(0)(M)(0)(N)(0)(0)",
+    "(0)(A)(0)(B)(0)(R)(0)(0)(B)(0)(A)(0)",
+    "(0)(0)(0)(0)(N)(0)(0)(N)(0)(0)(0)(0)",
+    "(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)",
+    "(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)"
+  ],
+  "Doors": [
+    {
+      "Direction": "Top",
+      "Id": "Room8.Top",
+      "Type": "Open",
+      "DestinationRoom": "Room6",
+      "DestinationDoor": "Bottom",
+      "SpawnX": 360,
+      "SpawnY": 102
+    },
+    {
+      "Direction": "Right",
+      "Id": "Room8.Right",
+      "Type": "Open",
+      "DestinationRoom": "Room9",
+      "DestinationDoor": "Left",
+      "SpawnX": 600,
+      "SpawnY": 240
+    }
+  ]
+}
