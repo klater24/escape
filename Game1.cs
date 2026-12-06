@@ -133,7 +133,7 @@ public class Game1 : Game
         _levelManager.RoomChanging += BeginRoomTransition;
         _roomCombat.ConnectRoom();
 
-        _keyboardController = new KeyboardController(this, _player, _projectiles, _levelManager);
+        _keyboardController = GameKeyboardBindings.Create(this, _player, _projectiles, _levelManager);
         _keyboardController.Initialize();
     }
 
