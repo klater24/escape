@@ -107,8 +107,8 @@ public class Game1 : Game
         _blockAtlas = Content.Load<Texture2D>("Textures/Blocks/PixelPack_Block_Atlas");
         _exteriorTexture = Content.Load<Texture2D>("Textures/Blocks/Room-Exterior");
 
-        _playerSheet = Content.Load<Texture2D>("Textures/Player/linkOrganized");
-        _player = new Player(new Vector2(100, 100), _playerSheet, Content.Load<Texture2D>("Textures/Player/link"));
+        _playerSheet = Content.Load<Texture2D>("Textures/Player/LinkOrganized");
+        _player = new Player(new Vector2(100, 100), _playerSheet);
 
         _hudAtlas = Content.Load<Texture2D>("Textures/UI/NES - The Legend of Zelda - Miscellaneous - HUD & Pause Screen");
         _hudFont = Content.Load<SpriteFont>("HUDFont");

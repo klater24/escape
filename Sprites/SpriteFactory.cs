@@ -22,8 +22,8 @@ public static class SpriteFactory
         return new AnimatedSprite(texture, frames, position, frameSeconds, scale);
     }
 
-    internal static PlayerSprites CreatePlayerSprites(Texture2D spriteSheet, Texture2D attackSheet, Vector2 position) =>
-        new PlayerSprites(spriteSheet, attackSheet, position);
+    internal static PlayerSprites CreatePlayerSprites(Texture2D spriteSheet, Vector2 position) =>
+        new PlayerSprites(spriteSheet, position);
 
     // Pick the matching tile in PixelPack_Block_Atlas.png for a named block
     public static ISprite CreateBlockSprite(Texture2D atlas, string blockType, Vector2 position, float scale = 1f)

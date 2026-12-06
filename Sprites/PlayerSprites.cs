@@ -7,26 +7,26 @@ namespace escape.Sprites;
 internal sealed class PlayerSprites
 {
     private const float PlayerScale = 3f;
+    private const int FrameSize = 16;
+    private const int DownAttackRow = 2;
+    private const int SideAttackRow = 4;
+    private const int UpAttackRow = 6;
 
+    private readonly Texture2D _spriteSheet;
     private readonly AnimatedSprite[] _attacking = new AnimatedSprite[3];
     private readonly AnimatedSprite[] _walking = new AnimatedSprite[3];
     private readonly StaticSprite[] _idle = new StaticSprite[3];
     private readonly AnimatedSprite _damaged;
 
-    public PlayerSprites(Texture2D spriteSheet, Texture2D attackSheet, Vector2 position)
+    public PlayerSprites(Texture2D spriteSheet, Vector2 position)
     {
+        _spriteSheet = spriteSheet;
         _walking[0] = SpriteFactory.CreateAnimatedSprite(spriteSheet, Frames(0, 4, 5), position, scale: PlayerScale);
         _walking[1] = SpriteFactory.CreateAnimatedSprite(spriteSheet, Frames(0, 0, 1), position, scale: PlayerScale);
         _walking[2] = SpriteFactory.CreateAnimatedSprite(spriteSheet, Frames(0, 2, 3), position, scale: PlayerScale);
-        Rectangle[] attackUpFrame = { new(1, 109, 16, 16), new(18, 97, 16, 28), new(35, 98, 16, 27), new(52, 106, 16, 19) };
-        Rectangle[] attackDownFrame = { new(1, 47, 16, 16), new(18, 47, 16, 27), new(35, 47, 16, 23), new(52, 47, 16, 19) };
-        Rectangle[] attackSideFrame = { new(1, 77, 16, 16), new(18, 77, 27, 16), new(46, 77, 23, 16), new(70, 77, 19, 16) };
-        _attacking[0] = SpriteFactory.CreateAnimatedSprite(attackSheet, attackUpFrame, position, scale: PlayerScale);
-        _attacking[1] = SpriteFactory.CreateAnimatedSprite(attackSheet, attackDownFrame, position, scale: PlayerScale);
-        _attacking[2] = SpriteFactory.CreateAnimatedSprite(attackSheet, attackSideFrame, position, scale: PlayerScale);
-        foreach (var sprite in _attacking)
-            sprite.AnchorBodySize = new Vector2(16, 16);
-        _attacking[0].FrameAnchor = new Vector2(0, 1);
+        _attacking[0] = SpriteFactory.CreateAnimatedSprite(spriteSheet, Frames(UpAttackRow, 0, 3), position, scale: PlayerScale);
+        _attacking[1] = SpriteFactory.CreateAnimatedSprite(spriteSheet, Frames(DownAttackRow, 0, 3), position, scale: PlayerScale);
+        _attacking[2] = SpriteFactory.CreateAnimatedSprite(spriteSheet, Frames(SideAttackRow, 0, 3), position, scale: PlayerScale);
         _idle[0] = SpriteFactory.CreateStaticSprite(spriteSheet, Frame(4, 0), position, scale: PlayerScale);
         _idle[1] = SpriteFactory.CreateStaticSprite(spriteSheet, Frame(0, 0), position, scale: PlayerScale);
         _idle[2] = SpriteFactory.CreateStaticSprite(spriteSheet, Frame(2, 0), position, scale: PlayerScale);
@@ -35,7 +35,7 @@ internal sealed class PlayerSprites
 
     private static Rectangle Frame(int column, int row)
     {
-        return new Rectangle(1 + column * 17, 1 + row * 17, 16, 16);
+        return new Rectangle(1 + column * 17, 1 + row * 17, FrameSize, FrameSize);
     }
 
     private static Rectangle[] Frames(int row, int startColumn, int endColumn)
@@ -59,8 +59,6 @@ internal sealed class PlayerSprites
         SpriteEffects effects = facesLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
 
         _walking[2].SetSpriteEffects(effects);
-        _attacking[2].SetSpriteEffects(effects);
-        _attacking[2].FrameAnchor = facesLeft ? Vector2.UnitX : Vector2.Zero;
         _idle[2].SetSpriteEffects(effects);
     }
 
@@ -94,17 +92,13 @@ internal sealed class PlayerSprites
     public void Reset()
     {
         foreach (var sprite in _attacking)
-        {
             sprite.Reset();
-            sprite.SetSpriteEffects(SpriteEffects.None);
-        }
         foreach (var sprite in _walking)
         {
             sprite.Reset();
             sprite.SetSpriteEffects(SpriteEffects.None);
         }
         _damaged.Reset();
-        _attacking[2].FrameAnchor = Vector2.Zero;
     }
 
     public void Update(PlayerState state, Direction direction, GameTime gameTime)
@@ -113,17 +107,49 @@ internal sealed class PlayerSprites
             Select(state, direction)?.Update(gameTime);
     }
 
-    public void Draw(PlayerState state, Direction direction, SpriteBatch spriteBatch) =>
+    public void Draw(PlayerState state, Direction direction, SpriteBatch spriteBatch)
+    {
+        if (state == PlayerState.Attacking)
+        {
+            var body = _attacking[DirectionIndex(direction)];
+            var effects = direction == Direction.Left ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            body.SetSpriteEffects(effects);
+            body.Draw(spriteBatch);
+
+            if (body.CurrentFrame != 0)
+                DrawSword(body, direction, effects, spriteBatch);
+            return;
+        }
+
         Select(state, direction)?.Draw(spriteBatch);
+    }
+
+    private void DrawSword(AnimatedSprite body, Direction direction, SpriteEffects effects, SpriteBatch spriteBatch)
+    {
+        // The sword cells sit one row below their corresponding body cells.
+        var (bodyRow, offset) = direction switch
+        {
+            Direction.Up => (UpAttackRow, -Vector2.UnitY),
+            Direction.Down => (DownAttackRow, Vector2.UnitY),
+            Direction.Left => (SideAttackRow, -Vector2.UnitX),
+            _ => (SideAttackRow, Vector2.UnitX)
+        };
+        var source = Frame(body.CurrentFrame, bodyRow + 1);
+        var position = body.Position + offset * (FrameSize * PlayerScale);
+        spriteBatch.Draw(_spriteSheet, position, source, Color.White, 0f,
+            Vector2.Zero, PlayerScale, effects, 0f);
+    }
+
+    private static int DirectionIndex(Direction direction) => direction switch
+    {
+        Direction.Up => 0,
+        Direction.Down => 1,
+        _ => 2
+    };
 
     private ISprite? Select(PlayerState state, Direction direction)
     {
-        int index = direction switch
-        {
-            Direction.Up => 0,
-            Direction.Down => 1,
-            _ => 2
-        };
+        int index = DirectionIndex(direction);
 
         return state switch
         {

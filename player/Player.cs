@@ -66,12 +66,12 @@ public class Player : IGameResettable, IMoveCollider
     public bool IsAttacking => !IsDefeated && _state.Current == PlayerState.Attacking;
     public bool IsSwordActive => IsAttacking && _state.IsSwordActive;
 
-    public Player(Vector2 intiPos, Texture2D spriteSheet, Texture2D attackSheet)
+    public Player(Vector2 intiPos, Texture2D spriteSheet)
     {
         facingDirection = Direction.Down;
         _initialPosition = intiPos;
         Sword = new SwordHitbox(this);
-        _sprites = SpriteFactory.CreatePlayerSprites(spriteSheet, attackSheet, intiPos);
+        _sprites = SpriteFactory.CreatePlayerSprites(spriteSheet, intiPos);
         Position = intiPos;
     }
 
