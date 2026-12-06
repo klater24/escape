@@ -162,3 +162,17 @@ validation belongs to the room-validation issue.
 Build the project and manually traverse each connection in both directions.
 Check that arriving does not immediately transition back. Metadata alone does
 not establish that locked-door, bombable-wall, or side-scrolling behavior works.
+
+## Sprint 5 functionality check-in
+
+Room1's north passage opens when the wooden block matches the picture clue.
+From a fresh run, hold W until you pick up the book near the upper wall. Walk
+right into the wooden block from its left side to push it one tile right. The
+doorway appears and the game displays "Puzzle door open." Walk through the
+north doorway to enter Room2. The passage stays open for the run. Press R to
+reset the clue, block, and door.
+
+In a puzzle room, use tile I for the clue and J for a wooden block. Set the
+room's BlockPuzzle.DoorId to the associated PuzzleLocked door and specify one
+target per movable block in BlockPuzzle.Targets. Targets use zero-based Column
+and Row coordinates. The clue picture and completion check use the same targets.

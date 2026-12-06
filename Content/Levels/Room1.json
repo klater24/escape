@@ -7,9 +7,13 @@
   "Name": "Room1",
   "SpawnX": 250,
   "SpawnY": 250,
+  "BlockPuzzle": {
+    "DoorId": "Room1.Top",
+    "Targets": [{ "Column": 7, "Row": 1 }]
+  },
   "TileMap": [
   "(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)",
-  "(0)(A)(0)(0)(0)(0)(0)(0)(K)(0)(O)(0)",
+  "(0)(A)(0)(0)(I)(0)(J)(0)(K)(0)(O)(0)",
   "(0)(0)(B)(0)(0)(0)(0)(0)(0)(B)(0)(0)",
   "(U)(0)(0)(0)(0)(E)(0)(0)(0)(0)(Q)(0)",
   "(0)(0)(B)(0)(0)(0)(0)(0)(0)(B)(0)(0)",
@@ -20,7 +24,7 @@
     {
       "Direction": "Top",
       "Id": "Room1.Top",
-      "Type": "Locked",
+      "Type": "PuzzleLocked",
       "DestinationRoom": "Room2",
       "DestinationDoor": "Bottom",
       "SpawnX": 360,
