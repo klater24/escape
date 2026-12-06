@@ -17,7 +17,7 @@ namespace escape.Levels;
 
 public class Room
 {
-    private readonly Audio _audio;
+   private readonly Audio _audio;
     public string Name { get; }
     public Point MapPosition { get; }
     public string RoomId { get; }
@@ -27,6 +27,10 @@ public class Room
     private readonly Texture2D _blockAtlas;
     private readonly ContentManager _content;
     private readonly List<Block> _blocks = new();
+    private readonly List<Block> _puzzleBlocks = new();
+    private readonly BlockPuzzle? _puzzle;
+    private bool _hasPuzzleClue;
+    private IItem? _puzzleClue;
     private readonly List<IEnemy> _enemies = new();
     private readonly EnemyManager _enemyManager;
     private readonly Texture2D _itemAtlas;
@@ -46,6 +50,7 @@ public class Room
     public string Id { get; }
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
+    private readonly Texture2D _doorsAtlas;
 
     public Room(
         RoomData data,
@@ -174,17 +179,21 @@ public class Room
             _items.Remove(item);
         }
     }
-    private void CreateBlock(string type, Vector2 position, float scale)
-    {
-        bool isSolid = type is "stone" or "brick" or "metal";
+    private void CreateBlock(string type, Vector2 position, float scale, bool isMovable = false)
+{
+    bool isSolid = type is "water"
+        or "brick"
+        or "metal"
+        or "wood";
 
-        _blocks.Add(new Block(
-            _blockAtlas,
-            type,
-            position,
-            scale,
-            isSolid));
-    }
+    _blocks.Add(new Block(
+        _blockAtlas,
+        type,
+        position,
+        scale,
+        isSolid,
+        isMovable));
+}
 
 
 private void CreateTileItem(string type, Vector2 position)
@@ -483,6 +492,10 @@ private void CreateTileMap()
                 case "Q":
                     CreateTileItem("Map", position);
                     break;
+                case "J":
+                    CreateBlock("wood", position, tileScale, true);
+                    _puzzleBlocks.Add(_blocks[^1]);
+                     break;
 
                 default:
                     throw new ArgumentException(

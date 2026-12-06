@@ -14,19 +14,25 @@ public class Block : IBlock
     private Vector2 _position;
     private readonly int _tileSize;
 
-    public Block(Texture2D atlas, string blockType, Vector2 position, float scale = 1f, bool isSolid = false)
-    {
-        if (!float.IsFinite(scale) || scale <= 0f)
-            throw new ArgumentOutOfRangeException(nameof(scale), "Scale must be positive and finite.");
+    public Block(Texture2D atlas, string blockType, Vector2 position, float scale = 1f,bool isSolid = false,bool isMovable = false)
+{
+    if (!float.IsFinite(scale) || scale <= 0f)
+        throw new ArgumentOutOfRangeException(nameof(scale));
 
-        _tileSize = Math.Max(1, (int)MathF.Ceiling(32f * scale));
-        IsSolid = isSolid;
-        _blockType = blockType;
-        _initialPosition = position;
-        _sprite = escape.Sprites.SpriteFactory.CreateBlockSprite(atlas, blockType, position, scale);
-        Position = position;
-        IsActive = true;
-    }
+    _tileSize = Math.Max(1, (int)MathF.Ceiling(32f * scale));
+
+    IsSolid = isSolid;
+    IsMovable = isMovable;
+
+    _blockType = blockType;
+    _initialPosition = position;
+
+    _sprite = escape.Sprites.SpriteFactory.CreateBlockSprite(
+        atlas, blockType, position, scale);
+
+    Position = position;
+    IsActive = true;
+}
 
     public Vector2 Position
     {
@@ -39,7 +45,8 @@ public class Block : IBlock
     }
 
     public string BlockType => _blockType;
-    public bool IsStationary => true;
+    public bool IsMovable { get; }
+    public bool IsStationary => !IsMovable;
     public bool IsActive { get; set; }
     public Rectangle Bounds => new Rectangle((int)Position.X, (int)Position.Y, _tileSize, _tileSize);
     public Collision Category => Collision.Environment;
