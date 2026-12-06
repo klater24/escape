@@ -25,6 +25,7 @@ public class LevelManager : IGameResettable
     private readonly Texture2D _exteriorTexture;
     private readonly IInventory _inventory;
     private readonly HashSet<string> _collectedItems = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _solvedPuzzleDoors = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _bombedPassages = new(StringComparer.OrdinalIgnoreCase);
 
     private static string PassageKey(string roomId, Door door)
@@ -89,7 +90,8 @@ public class LevelManager : IGameResettable
         RoomData data = RoomParser.Load(filePath);
         DungeonMap.MarkExplored(roomId);
 
-        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _player, _inventory, _addRupees, roomId, _collectedItems, _audio);
+        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _player, _inventory, _addRupees, roomId, _collectedItems, _audio, _solvedPuzzleDoors);
+        _player.BeforeTopDownMove = data.BlockPuzzle == null ? null : CurrentRoom.TryPushPuzzleBlock;
         foreach (Door door in CurrentRoom.Doors)
             if (door.IsBombable && _bombedPassages.Contains(PassageKey(roomId, door)))
                 door.RestoreOpening();
@@ -225,6 +227,7 @@ public void CheckDoorTransitions()
         _doorTransitioned = false;
         _collectedItems.Clear();
         _bombedPassages.Clear();
+        _solvedPuzzleDoors.Clear();
         DungeonMap.Reset();
         LoadRoom(StartingRoom);
     }

@@ -40,6 +40,8 @@ public class Player : IGameResettable, IMoveCollider
             UpdateSpritePositions();
         }
     }
+    internal Action<Vector2>? BeforeTopDownMove { get; set; }
+
     // The obstacles that the player can collide with
     public IReadOnlyList<ISolidCollider> Obstacles { get; set; }
         = Array.Empty<ISolidCollider>();
@@ -164,7 +166,11 @@ public class Player : IGameResettable, IMoveCollider
         if (IsSideScrolling)
             _sideMovement.SetHorizontalInput(movement.X);
         else
-            EnvironmentCollisionResolver.Move(this, movement * MovementSpeed, Obstacles);
+        {
+            Vector2 displacement = movement * MovementSpeed;
+            BeforeTopDownMove?.Invoke(displacement);
+            EnvironmentCollisionResolver.Move(this, displacement, Obstacles);
+        }
     }
 
     private void UpdateHorizontalSpriteFacing(Direction direction)
