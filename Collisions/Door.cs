@@ -8,7 +8,8 @@ public enum DoorType
 {
     Open,
     Locked,
-    Bombable
+    Bombable,
+    PuzzleLocked
 }
 
 public class Door
@@ -20,6 +21,7 @@ public class Door
     public string Direction { get; }
     public DoorType Type { get; private set; }
     public bool IsLocked => Type == DoorType.Locked;
+    public bool IsPuzzleLocked => Type == DoorType.PuzzleLocked;
     public bool IsBombable => Type == DoorType.Bombable;
 
     public Door(Rectangle bounds, string nextDoor, string nextRoom, string id = "", string type = "Open", string direction = "")
@@ -34,7 +36,7 @@ public class Door
 
     public bool CanTraverse(IInventory inventory)
     {
-        if (IsBombable) return false;
+        if (IsBombable || IsPuzzleLocked) return false;
         if (Type != DoorType.Locked)
             return true;
 
@@ -43,7 +45,7 @@ public class Door
 
     public bool TryUnlock(IInventory inventory)
     {
-        if (IsBombable) return false;
+        if (IsBombable || IsPuzzleLocked) return false;
         if (Type != DoorType.Locked)
             return true;
 
@@ -73,6 +75,7 @@ public class Door
             "open" => DoorType.Open,
             "locked" => DoorType.Locked,
             "bombable" => DoorType.Bombable,
+            "puzzlelocked" => DoorType.PuzzleLocked,
             _ => DoorType.Open
         };
     }
