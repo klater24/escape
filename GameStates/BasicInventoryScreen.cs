@@ -162,7 +162,7 @@ public sealed class BasicInventoryScreen : IInventoryScreen
 
             foreach (var room in DungeonMap.Rooms)
             {
-                if (!DungeonMap.IsExplored(room.Key))
+                if (!_inventory.HasItem(ItemType.Map) && !DungeonMap.IsExplored(room.Key))
                     continue;
 
                 int x = startX + (room.Value.X - minX) * (roomSize + spacing);
