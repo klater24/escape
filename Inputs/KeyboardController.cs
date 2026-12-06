@@ -33,17 +33,19 @@ public class KeyboardController : IController
     }
     public void Initialize()
     {
-        heldCommands[Keys.W] = new MoveUpCommand(_player);
-        heldCommands[Keys.Up] = new MoveUpCommand(_player);
+        var moveUp = new MoveCommand(_player, Direction.Up);
+        var moveDown = new MoveCommand(_player, Direction.Down);
+        var moveLeft = new MoveCommand(_player, Direction.Left);
+        var moveRight = new MoveCommand(_player, Direction.Right);
 
-        heldCommands[Keys.S] = new MoveDownCommand(_player);
-        heldCommands[Keys.Down] = new MoveDownCommand(_player);
-
-        heldCommands[Keys.A] = new MoveLeftCommand(_player);
-        heldCommands[Keys.Left] = new MoveLeftCommand(_player);
-
-        heldCommands[Keys.D] = new MoveRightCommand(_player);
-        heldCommands[Keys.Right] = new MoveRightCommand(_player);
+        heldCommands[Keys.W] = moveUp;
+        heldCommands[Keys.Up] = moveUp;
+        heldCommands[Keys.S] = moveDown;
+        heldCommands[Keys.Down] = moveDown;
+        heldCommands[Keys.A] = moveLeft;
+        heldCommands[Keys.Left] = moveLeft;
+        heldCommands[Keys.D] = moveRight;
+        heldCommands[Keys.Right] = moveRight;
 
         pressedCommands[Keys.Z] = new AttackCommand(_player);
         pressedCommands[Keys.N] = new AttackCommand(_player);

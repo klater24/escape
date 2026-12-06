@@ -29,10 +29,9 @@ public class Game1 : Game
     private Texture2D _projectileAtlas = null!;
     private Texture2D _bossAtlas = null!;
     private ProjectileManager _projectiles = null!;
-    private ProjectileFactory _projectileFactory = null!;
     private LevelManager _levelManager = null!;
     private Texture2D _exteriorTexture = null!;
-    private readonly List<Boss> _roomBosses = new();
+    private RoomCombat _roomCombat = null!;
     public Inventory Inventory { get; private set; } = null!;
     public GameStateManager States { get; } = new();
     public IGameTransition Transitions { get; set; } = new ImmediateGameTransition();
@@ -117,8 +116,8 @@ public class Game1 : Game
 
         RegisterResettable(_player);
 
-        _projectileFactory = new ProjectileFactory(_projectileAtlas, _bossAtlas);
-        _projectiles = new ProjectileManager(_projectileFactory, _audio);
+        var projectileFactory = new ProjectileFactory(_projectileAtlas, _bossAtlas);
+        _projectiles = new ProjectileManager(projectileFactory, _audio);
         RegisterResettable(_projectiles);
 
         _levelManager = new LevelManager(_blockAtlas, _doorsAtlas, Path.Combine(Content.RootDirectory, "Levels"),
@@ -129,9 +128,10 @@ public class Game1 : Game
         _projectiles.BombExploded += _levelManager.BombWalls;
         Transitions = new ScreenTransition(new Vector2(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height),
             HudHeight, _levelManager.GetTransitionDirection);
-        _levelManager.RoomChanged += ConnectRoomCombat;
+        _roomCombat = new RoomCombat(_player, _projectiles, _levelManager);
+        _levelManager.RoomChanged += _roomCombat.ConnectRoom;
         _levelManager.RoomChanging += BeginRoomTransition;
-        ConnectRoomCombat();
+        _roomCombat.ConnectRoom();
 
         _keyboardController = new KeyboardController(this, _player, _projectiles, _levelManager);
         _keyboardController.Initialize();
@@ -164,14 +164,7 @@ public class Game1 : Game
             EvaluateOutcome();
             if (States.CanUpdateGameplay)
             {
-                _projectiles.Obstacles = _levelManager.CurrentRoom.Blocks.Cast<ISolidCollider>()
-                    .Concat(_levelManager.CurrentRoom.ExteriorWalls)
-                    .Concat(_levelManager.CurrentRoom.BombableWalls).ToArray();
-                _projectiles.Update(gameTime);
-                foreach (var enemy in _levelManager.CurrentRoom.Enemies.OfType<IDamageable>())
-                    CombatCollisionHandler.Resolve(_player, enemy);
-                _projectiles.ResolveCombat(_player, _levelManager.CurrentRoom.Enemies.OfType<IDamageable>());
-                
+                _roomCombat.Update(gameTime);
                 EvaluateOutcome();
                 if (States.CanUpdateGameplay) _levelManager.CheckDoorTransitions();
             }
@@ -297,30 +290,6 @@ public class Game1 : Game
     private void OnItemAdded(ItemType item, int quantity) => _audio.PlaySound("ItemPickup");
     private void OnItemRemoved(ItemType item, int quantity) => _audio.PlaySound("main");
 
-    private void ConnectRoomCombat()
-    {
-        foreach (var boss in _roomBosses)
-            boss.FireRequested -= SpawnBossProjectile;
-        _roomBosses.Clear();
-        _projectiles.Reset();
-        _projectiles.Obstacles = _levelManager.CurrentRoom.Blocks.Cast<ISolidCollider>()
-            .Concat(_levelManager.CurrentRoom.ExteriorWalls)
-            .Concat(_levelManager.CurrentRoom.BombableWalls).ToArray();
-        foreach (var boss in _levelManager.CurrentRoom.Enemies.OfType<Boss>())
-        {
-            boss.FireRequested += SpawnBossProjectile;
-            _roomBosses.Add(boss);
-        }
-    }
-
-    private void SpawnBossProjectile(Vector2 position)
-    {
-        if (_player.IsDefeated) return;
-        Vector2 direction = _player.Bounds.Center.ToVector2() - (position + new Vector2(8, 16));
-        if (direction.LengthSquared() < 0.001f) direction = Vector2.UnitX;
-        _projectiles.SpawnBossProjectile(position, direction);
-    }
-
     // Add a player or system so the game-wide reset can reach it
     public void RegisterResettable(IGameResettable system)
     {
@@ -330,6 +299,11 @@ public class Game1 : Game
 
     protected override void UnloadContent()
     {
+        _levelManager.RoomChanged -= _roomCombat.ConnectRoom;
+        _levelManager.RoomChanging -= BeginRoomTransition;
+        _projectiles.BombExploded -= _levelManager.BombWalls;
+        _roomCombat.DisconnectRoom();
+
         // Content owns and disposes the textures loaded through Content.Load.
         _spriteBatch.Dispose();
         _stateScreen.Dispose();
