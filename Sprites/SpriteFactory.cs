@@ -11,16 +11,19 @@ namespace escape.Sprites;
 public static class SpriteFactory
 {
     // Create a sprite that uses one texture area
-    public static ISprite CreateStaticSprite(Texture2D texture, Rectangle sourceRectangle, Vector2 position, float scale = 1f)
+    public static StaticSprite CreateStaticSprite(Texture2D texture, Rectangle sourceRectangle, Vector2 position, float scale = 1f)
     {
         return new StaticSprite(texture, sourceRectangle, position, scale);
     }
 
     // Create a sprite that plays through several frames
-    public static ISprite CreateAnimatedSprite(Texture2D texture, Rectangle[] frames, Vector2 position, float frameSeconds = 0.12f, float scale = 1f)
+    public static AnimatedSprite CreateAnimatedSprite(Texture2D texture, Rectangle[] frames, Vector2 position, float frameSeconds = 0.12f, float scale = 1f)
     {
         return new AnimatedSprite(texture, frames, position, frameSeconds, scale);
     }
+
+    internal static PlayerSprites CreatePlayerSprites(Texture2D spriteSheet, Texture2D attackSheet, Vector2 position) =>
+        new PlayerSprites(spriteSheet, attackSheet, position);
 
     // Pick the matching tile in PixelPack_Block_Atlas.png for a named block
     public static ISprite CreateBlockSprite(Texture2D atlas, string blockType, Vector2 position, float scale = 1f)
