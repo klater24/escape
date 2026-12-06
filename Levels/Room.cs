@@ -1,17 +1,12 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Content;
 using escape.Blocks;
 using escape.Enemies;
 using escape.Interfaces;
-using escape.Sprites;
 using escape.Items;
 using escape.Collisions;
 using escape.Sounds;
-
 
 namespace escape.Levels;
 
@@ -24,12 +19,9 @@ public class Room
     public bool IsSideScrolling => _data.RoomType.Equals("SideScrolling", StringComparison.OrdinalIgnoreCase);
     private readonly RoomExterior _exterior;
     private readonly RoomData _data;
-    private readonly Texture2D _blockAtlas;
-    private readonly ContentManager _content;
     private readonly List<Block> _blocks = new();
     private readonly List<IEnemy> _enemies = new();
     private readonly EnemyManager _enemyManager;
-    private readonly Texture2D _itemAtlas;
     private readonly List<IItem> _items = new();
     private readonly ItemManager _itemManager;
     public IReadOnlyList<IItem> Items => _items;
@@ -47,42 +39,31 @@ public class Room
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
     private readonly Texture2D _doorsAtlas;
+    private readonly RoomTileFactory _tileFactory;
 
-    public Room(
-        RoomData data,
-        Texture2D blockAtlas,
-        ContentManager content,
-        Texture2D itemAtlas,
-        Texture2D exteriorTexture,
-        Texture2D doorsAtlas,
-        Player player,
-        IInventory inventory,
-        Action<int> addRupees,
-        string roomId,
-        HashSet<string> collectedItems,
-        Audio audio)
+    public Room(RoomData data, Texture2D blockAtlas, ContentManager content, Texture2D itemAtlas,
+        Texture2D exteriorTexture, Texture2D doorsAtlas, Player player, IInventory inventory,
+        Action<int> addRupees, string roomId, HashSet<string> collectedItems, Audio audio)
     {
         Name = data.Name;
         RoomId = roomId;
         MapPosition = new Point(data.MapX, data.MapY);
         _data = data;
-        _blockAtlas = blockAtlas;
         _doorsAtlas = doorsAtlas;
-        _content = content;
-        _itemAtlas = itemAtlas;
         _player = player;
         _inventory = inventory;
         _addRupees = addRupees;
         _audio = audio;
         Id = data.Id;
         _collectedItems = collectedItems;
+        _tileFactory = new RoomTileFactory(blockAtlas, itemAtlas, content);
 
         _exterior = new RoomExterior(exteriorTexture, Vector2.Zero, 3f);
 
         CreateExteriorWalls();
         CreateDoors();
         // Side rooms leave empty tiles as air and use solid tiles as platforms
-        if (!IsSideScrolling) CreateFloor();
+        if (!IsSideScrolling) _floorTiles.AddRange(_tileFactory.CreateFloor());
         CreateTileMap();
         _enemyManager = new EnemyManager(_enemies);
         _itemManager = new ItemManager(_items);
@@ -177,112 +158,16 @@ public class Room
             _items.Remove(item);
         }
     }
-    private void CreateBlock(string type, Vector2 position, float scale)
-    {
-        bool isSolid = type is "water" or "brick" or "metal";
-
-        _blocks.Add(new Block(
-            _blockAtlas,
-            type,
-            position,
-            scale,
-            isSolid));
-    }
-
 
 private void CreateTileItem(string type, Vector2 position)
 {
     if (IsCollectedItem(type, position))
         return;
 
-    IItem item = type switch
-    {
-        "Triforce" => new Triforce(
-            new AnimatedSprite(_itemAtlas, new[] { new Rectangle(272, 0, 16, 16), new Rectangle(272, 16, 16, 16) }, position, 0.25f, 2f),
-            position),
-        "Book" => new Book(
-            ItemSprites.CreateBook(_itemAtlas, position, 2f),
-            position),
-
-        "Key" => new Key(
-            ItemSprites.CreateKey(_itemAtlas, position, 2f),
-            position),
-
-        "Watch" => new Watch(
-            ItemSprites.CreateWatch(_itemAtlas, position, 2f),
-            position),
-
-        "Heart" => new Heart(
-            ItemSprites.CreateHeart(_itemAtlas, position, 2f),
-            position),
-
-        "Potion" => new Potion(
-            ItemSprites.CreatePotion(_itemAtlas, position, 2f),
-            position),
-
-        "HeartContainer" => new HeartContainer(
-            ItemSprites.CreateHeartContainer(_itemAtlas, position, 2f),
-            position),
-
-        "Rupee" => new Rupee(
-            ItemSprites.CreateRupee(_itemAtlas, position, 2f),
-            position),
-
-        "Bomb" => new InventoryPickup(
-            ItemSprites.CreateBomb(_itemAtlas, position, 2f),
-            position,
-            ItemType.Bomb),
-
-        "Arrow" => new InventoryPickup(
-            ItemSprites.CreateArrow(_itemAtlas, position, 2f),
-            position,
-            ItemType.Arrow),
-
-        "Bow" => new InventoryPickup(
-            ItemSprites.CreateBow(_itemAtlas, position, 2f),
-            position,
-            ItemType.Bow),
-
-        "Boomerang" => new InventoryPickup(
-            ItemSprites.CreateBoomerang(_itemAtlas, position, 2f),
-            position,
-            ItemType.Boomerang),
-
-        "Map" => new InventoryPickup(
-            ItemSprites.CreateMap(_itemAtlas, position, 2f),
-            position,
-            ItemType.Map),
-
-        "Compass" => new InventoryPickup(
-            ItemSprites.CreateCompass(_itemAtlas, position, 2f),
-            position,
-            ItemType.Compass),
-
-        _ => throw new ArgumentException(
-            $"Unknown item type: {type}")
-    };
+    IItem item = _tileFactory.CreateItem(type, position);
 
     _items.Add(item);
     _itemKeys.Add(item, GetCollectedItemKey(type, position));
-}
-
-private void CreateTileEnemy(string type, Vector2 position)
-{
-    string animation = type == "Boss" ? "SorcererAttack" : type;
-
-    ISprite sprite = SpriteFactory.CreateEnemySprite(
-        _content, animation, position);
-
-    IEnemy enemy = type switch
-    {
-        "Run" => new EnemyA(sprite, position),
-        "DemonFlying" => new EnemyB(sprite, position),
-        "ManaSeed" => new EnemyC(sprite, position),
-        "Boss" => new Boss(sprite, position),
-        _ => throw new ArgumentException($"Unknown enemy type: {type}")
-    };
-
-    _enemies.Add(enemy);
 }
 
 private void CreateExteriorWalls()
@@ -299,98 +184,58 @@ private void CreateExteriorWalls()
     const int sideGapStart = 216;
     const int sideGapSize = 96;
 
-    // Top wall.
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(0, topWall - wallThickness,
-            doorGapStart, wallThickness)));
+    // Top and bottom walls
+    CreateWallWithDoor(
+        new Rectangle(0, topWall - wallThickness, 768, wallThickness),
+        doorGapStart, doorGapSize, "Top", true);
 
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(doorGapStart + doorGapSize,
-            topWall - wallThickness,
-            768 - (doorGapStart + doorGapSize), wallThickness)));
+    CreateWallWithDoor(
+        new Rectangle(0, bottomWall, 768, wallThickness),
+        doorGapStart, doorGapSize, "Bottom", true);
 
-    if (!HasDoor("Top"))
-    {
-        _exteriorWalls.Add(new RoomWallCollider(
-            new Rectangle(doorGapStart, topWall - wallThickness,
-                doorGapSize, wallThickness)));
-    }
+    // Left and right walls
+    CreateWallWithDoor(
+        new Rectangle(leftWall - wallThickness, 0, wallThickness, 528),
+        sideGapStart, sideGapSize, "Left", false);
 
-    // Bottom wall.
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(0, bottomWall,
-            doorGapStart, wallThickness)));
-
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(doorGapStart + doorGapSize, bottomWall,
-            768 - (doorGapStart + doorGapSize), wallThickness)));
-
-    if (!HasDoor("Bottom"))
-    {
-        _exteriorWalls.Add(new RoomWallCollider(
-            new Rectangle(doorGapStart, bottomWall,
-                doorGapSize, wallThickness)));
-    }
-
-    // Left wall.
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(leftWall - wallThickness, 0,
-            wallThickness, sideGapStart)));
-
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(leftWall - wallThickness,
-            sideGapStart + sideGapSize,
-            wallThickness, 528 - (sideGapStart + sideGapSize))));
-
-    if (!HasDoor("Left"))
-    {
-        _exteriorWalls.Add(new RoomWallCollider(
-            new Rectangle(leftWall - wallThickness, sideGapStart,
-                wallThickness, sideGapSize)));
-    }
-
-    // Right wall.
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(rightWall, 0,
-            wallThickness, sideGapStart)));
-
-    _exteriorWalls.Add(new RoomWallCollider(
-        new Rectangle(rightWall, sideGapStart + sideGapSize,
-            wallThickness, 528 - (sideGapStart + sideGapSize))));
-
-    if (!HasDoor("Right"))
-    {
-        _exteriorWalls.Add(new RoomWallCollider(
-            new Rectangle(rightWall, sideGapStart,
-                wallThickness, sideGapSize)));
-    }
+    CreateWallWithDoor(
+        new Rectangle(rightWall, 0, wallThickness, 528),
+        sideGapStart, sideGapSize, "Right", false);
 }
 
-private void CreateFloor()
+private void CreateWallWithDoor(Rectangle wall, int gapStart, int gapSize, string direction, bool horizontal)
 {
-    const int columns = 12;
-    const int rows = 7;
-    const float tileSize = 48f;
-    const float tileScale = 1.5f;
+    Rectangle beforeGap;
+    Rectangle afterGap;
+    Rectangle gap;
 
-    const float startX = 96f;
-    const float startY = 96f;
-
-    for (int row = 0; row < rows; row++)
+    if (horizontal)
     {
-        for (int column = 0; column < columns; column++)
-        {
-            Vector2 position = new(
-                startX + column * tileSize,
-                startY + row * tileSize);
+        // Split the wall along the X-axis
+        beforeGap = new Rectangle(wall.X, wall.Y, gapStart, wall.Height);
 
-            _floorTiles.Add(new Block(
-                _blockAtlas,
-                "stone",
-                position,
-                tileScale,
-                false));
-        }
+        afterGap = new Rectangle(wall.X + gapStart + gapSize, wall.Y,
+            wall.Width - gapStart - gapSize, wall.Height);
+
+        gap = new Rectangle(wall.X + gapStart, wall.Y, gapSize, wall.Height);
+    }
+    else
+    {
+        // Split the wall along the Y-axis
+        beforeGap = new Rectangle(wall.X, wall.Y, wall.Width, gapStart);
+
+        afterGap = new Rectangle(wall.X, wall.Y + gapStart + gapSize,
+            wall.Width, wall.Height - gapStart - gapSize);
+
+        gap = new Rectangle(wall.X, wall.Y + gapStart, wall.Width, gapSize);
+    }
+
+    _exteriorWalls.Add(new RoomWallCollider(beforeGap));
+    _exteriorWalls.Add(new RoomWallCollider(afterGap));
+
+    if (!HasDoor(direction))
+    {
+        _exteriorWalls.Add(new RoomWallCollider(gap));
     }
 }
 
@@ -401,6 +246,49 @@ private void CreateTileMap()
     const float startX = 96f;
     const float startY = 96f;
 
+    // Maps each tile symbol to the object it creates.
+    Dictionary<string, Action<Vector2>> tileCreators = new()
+    {
+        // Blocks
+        ["B"] = position => _blocks.Add(
+            _tileFactory.CreateBlock("brick", position, tileScale)),
+
+        ["N"] = position => _blocks.Add(
+            _tileFactory.CreateBlock("metal", position, tileScale)),
+
+        ["V"] = position => _blocks.Add(
+            _tileFactory.CreateBlock("water", position, tileScale)),
+
+        // Enemies
+        ["E"] = position => _enemies.Add(
+            _tileFactory.CreateEnemy("Run", position)),
+
+        ["F"] = position => _enemies.Add(
+            _tileFactory.CreateEnemy("DemonFlying", position)),
+
+        ["M"] = position => _enemies.Add(
+            _tileFactory.CreateEnemy("ManaSeed", position)),
+
+        ["X"] = position => _enemies.Add(
+            _tileFactory.CreateEnemy("Boss", position)),
+
+        // Items
+        ["T"] = position => CreateTileItem("Triforce", position),
+        ["K"] = position => CreateTileItem("Key", position),
+        ["D"] = position => CreateTileItem("Book", position),
+        ["W"] = position => CreateTileItem("Watch", position),
+        ["H"] = position => CreateTileItem("Heart", position),
+        ["P"] = position => CreateTileItem("Potion", position),
+        ["C"] = position => CreateTileItem("HeartContainer", position),
+        ["R"] = position => CreateTileItem("Rupee", position),
+        ["A"] = position => CreateTileItem("Bomb", position),
+        ["L"] = position => CreateTileItem("Arrow", position),
+        ["O"] = position => CreateTileItem("Bow", position),
+        ["G"] = position => CreateTileItem("Boomerang", position),
+        ["Q"] = position => CreateTileItem("Map", position),
+        ["U"] = position => CreateTileItem("Compass", position)
+    };
+
     for (int row = 0; row < _data.TileMap.Count; row++)
     {
         string[] tiles = _data.TileMap[row]
@@ -410,104 +298,21 @@ private void CreateTileMap()
         {
             string tile = tiles[column].Trim('(');
 
+            // Empty tile
+            if (tile == "0")
+                continue;
+
             Vector2 position = new(
                 startX + column * tileSize,
                 startY + row * tileSize);
 
-            switch (tile)
+            if (!tileCreators.TryGetValue(tile, out Action<Vector2>? createTile))
             {
-                case "0":
-                    break;
-
-                case "B":
-                    CreateBlock("brick", position, tileScale);
-                    break;
-                
-                case "N":
-                    CreateBlock("metal", position, tileScale);
-                    break;
-
-                case "V":
-                    CreateBlock("water", position, tileScale);
-                    break;
-                //enemies
-                case "E":
-                    CreateTileEnemy("Run", position);
-                    break;
-
-                case "F":
-                    CreateTileEnemy("DemonFlying", position);
-                    break;
-
-                case "M":
-                    CreateTileEnemy("ManaSeed", position);
-                    break;
-
-                case "X":
-                    CreateTileEnemy("Boss", position);
-                    break;
-
-                //items
-                case "T":
-                    CreateTileItem("Triforce", position);
-                    break;
-
-                case "K":
-                    CreateTileItem("Key", position);
-                    break;
-
-                case "D":
-                    CreateTileItem("Book", position);
-                    break;
-
-                case "W":
-                    CreateTileItem("Watch", position);
-                    break;
-
-                case "H":
-                    CreateTileItem("Heart", position);
-                    break;
-
-                case "P":
-                    CreateTileItem("Potion", position);
-                    break;
-
-                case "C":
-                    CreateTileItem("HeartContainer", position);
-                    break;
-
-                case "R":
-                    CreateTileItem("Rupee", position);
-                    break;
-
-                case "A":
-                    CreateTileItem("Bomb", position);
-                    break;
-
-                case "L":
-                    CreateTileItem("Arrow", position);
-                    break;
-
-                case "O":
-                    CreateTileItem("Bow", position);
-                    break;
-
-                case "G":
-                    CreateTileItem("Boomerang", position);
-                    break;
-                
-                case "Q":
-                    CreateTileItem("Map", position);
-                    break;
-
-                case "U":
-                    CreateTileItem("Compass", position);
-                    break;
-
-                default:
-                    throw new ArgumentException(
-                        $"Unknown tile '{tile}' at row {row}, column {column}.");
+                throw new ArgumentException(
+                    $"Unknown tile '{tile}' at row {row}, column {column}.");
             }
+
+            createTile(position);
         }
     }
 }
@@ -562,14 +367,12 @@ private DoorAppearance GetDoorAppearance(string direction)
     if (door == null)
         return DoorAppearance.Wall;
 
-    if (door.WasBombed)
-        return DoorAppearance.BlownOpen;
-
-    return door.Type switch
+    return door.StateMachine.CurrentState switch
     {
-        DoorType.Open => DoorAppearance.Door,
-        DoorType.Locked => DoorAppearance.Locked,
-        DoorType.Bombable => DoorAppearance.Wall,
+        DoorState.Open => DoorAppearance.Door,
+        DoorState.Locked => DoorAppearance.Locked,
+        DoorState.Bombable => DoorAppearance.Wall,
+        DoorState.Bombed => DoorAppearance.BlownOpen,
         _ => DoorAppearance.Wall
     };
 }
