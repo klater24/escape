@@ -613,9 +613,7 @@ private DoorAppearance GetDoorAppearance(string direction)
     };
 }
 
-public IEnumerable<ISolidCollider> BombableWalls => _doors
-    .Where(door => door.IsBombable)
-    .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
+public IEnumerable<ISolidCollider> BombableWalls => _doors.Where(door => door.IsBombable).Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
 
     internal void TryPushBlock(Vector2 movement)
 {
@@ -628,44 +626,28 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
 
     Rectangle attempted = _player.Bounds;
 
-    attempted.Offset(
-        (int)Math.Ceiling(Math.Abs(movement.X))
-            * Math.Sign(movement.X),
-        (int)Math.Ceiling(Math.Abs(movement.Y))
-            * Math.Sign(movement.Y));
+    attempted.Offset((int)Math.Ceiling(Math.Abs(movement.X)) * Math.Sign(movement.X),(int)Math.Ceiling(Math.Abs(movement.Y))* Math.Sign(movement.Y));
 
     
-    Block? block = _blocks.Find(block =>
-        block.IsMovable &&
-        block.IsActive &&
-        block.Bounds.Intersects(attempted));
+    Block? block = _blocks.Find(block => block.IsMovable && block.IsActive &&block.Bounds.Intersects(attempted));
 
     if (block == null)
         return;
 
     Rectangle destination = block.Bounds;
 
-    Point offset = new(
-        Math.Sign(movement.X) * BlockPuzzle.TileSize,
-        Math.Sign(movement.Y) * BlockPuzzle.TileSize);
+    Point offset = new(Math.Sign(movement.X) * BlockPuzzle.TileSize, Math.Sign(movement.Y) * BlockPuzzle.TileSize);
 
     destination.Offset(offset);
 
     if (!BlockPuzzle.Interior.Contains(destination))
         return;
 
-    if (_blocks.Any(other =>
-        other != block &&
-        other.IsActive &&
-        other.IsSolid &&
-        other.Bounds.Intersects(destination)))
+    if (_blocks.Any(other =>other != block &&other.IsActive &&other.IsSolid &&other.Bounds.Intersects(destination)))
         return;
-    if (_enemies.OfType<ICollidable>().Any(enemy =>
-        enemy.IsCollisionEnabled &&
-        enemy.Bounds.Intersects(destination)))
+    if (_enemies.OfType<ICollidable>().Any(enemy =>enemy.IsCollisionEnabled &&enemy.Bounds.Intersects(destination)))
         return;
-    if (_items.Any(item =>
-        item.Bounds.Intersects(destination)))
+    if (_items.Any(item => item.Bounds.Intersects(destination)))
         return;
     block.Position += offset.ToVector2();
 }
