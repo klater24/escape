@@ -15,6 +15,7 @@ public class Door
 
     // Convenience properties for existing code.
     public bool IsLocked => StateMachine.IsLocked;
+    public bool IsPuzzleLocked => StateMachine.IsPuzzleLocked;
     public bool IsBombable => StateMachine.IsBombable;
     public bool WasBombed => StateMachine.WasBombed;
 

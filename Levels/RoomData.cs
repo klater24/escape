@@ -7,6 +7,7 @@ public class RoomData
     public float SpawnX { get; set; } = 100;
     public float SpawnY { get; set; } = 100;
 
+    public BlockPuzzleData? BlockPuzzle { get; set; }
     public List<string> TileMap { get; set; } = new();
     public List<GameObjectData> Blocks { get; set; } = new();
     public List<GameObjectData> Enemies { get; set; } = new();
