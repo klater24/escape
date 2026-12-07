@@ -17,7 +17,7 @@ namespace escape.Levels;
 
 public class Room
 {
-    private readonly Audio _audio;
+   private readonly Audio _audio;
     public string Name { get; }
     public Point MapPosition { get; }
     public string RoomId { get; }
@@ -51,6 +51,7 @@ public class Room
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
     private readonly Texture2D _doorsAtlas;
+  
 
     public Room(
         RoomData data,
@@ -197,17 +198,18 @@ public class Room
             _items.Remove(item);
         }
     }
-    private void CreateBlock(string type, Vector2 position, float scale)
-    {
-        bool isSolid = type is "water" or "brick" or "metal" or "wood";
+private void CreateBlock(string type, Vector2 position,float scale, bool isMovable = false)
+{
+    bool isSolid = type is "water" or "brick" or "metal" or "wood";
 
-        _blocks.Add(new Block(
-            _blockAtlas,
-            type,
-            position,
-            scale,
-            isSolid));
-    }
+    _blocks.Add(new Block(
+        _blockAtlas,
+        type,
+        position,
+        scale,
+        isSolid,
+        isMovable));
+}
 
 
 private void CreateTileItem(string type, Vector2 position)
@@ -446,8 +448,12 @@ private void CreateTileMap()
                     CreateBlock("brick", position, tileScale);
                     break;
                 case "J":
-                    CreateBlock("wood", position, tileScale);
-                    _puzzleBlocks.Add(_blocks[^1]);
+                     CreateBlock("wood", position, tileScale, true);
+                     _puzzleBlocks.Add(_blocks[^1]);
+                    break;
+
+                case "S":
+                    CreateBlock("wood", position, tileScale, true);
                     break;
 
                 case "I":
@@ -607,30 +613,44 @@ private DoorAppearance GetDoorAppearance(string direction)
     };
 }
 
-public IEnumerable<ISolidCollider> BombableWalls => _doors
-    .Where(door => door.IsBombable)
-    .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
+public IEnumerable<ISolidCollider> BombableWalls => _doors.Where(door => door.IsBombable).Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
 
-    internal void TryPushPuzzleBlock(Vector2 movement)
-    {
-        Rectangle attempted = _player.Bounds;
-        attempted.Offset((int)Math.Ceiling(Math.Abs(movement.X)) * Math.Sign(movement.X),
-            (int)Math.Ceiling(Math.Abs(movement.Y)) * Math.Sign(movement.Y));
-        Block? block = _puzzleBlocks.Find(block => block.Bounds.Intersects(attempted));
-        if (block == null) return;
+    internal void TryPushBlock(Vector2 movement)
+{
+    if (movement == Vector2.Zero)
+        return;
 
-        Rectangle destination = block.Bounds;
-        Point offset = new(Math.Sign(movement.X) * BlockPuzzle.TileSize,
-            Math.Sign(movement.Y) * BlockPuzzle.TileSize);
-        destination.Offset(offset);
-        if (!BlockPuzzle.Interior.Contains(destination) ||
-            _blocks.Any(other => other != block && other.IsSolid && other.Bounds.Intersects(destination)) ||
-            _enemies.OfType<ICollidable>().Any(enemy => enemy.IsCollisionEnabled && enemy.Bounds.Intersects(destination)) ||
-            _items.Any(item => item.Bounds.Intersects(destination)))
-            return;
+    if (movement.X != 0 && movement.Y != 0)
+        return;
 
-        block.Position += offset.ToVector2();
-    }
+
+    Rectangle attempted = _player.Bounds;
+
+    attempted.Offset((int)Math.Ceiling(Math.Abs(movement.X)) * Math.Sign(movement.X),(int)Math.Ceiling(Math.Abs(movement.Y))* Math.Sign(movement.Y));
+
+    
+    Block? block = _blocks.Find(block => block.IsMovable && block.IsActive &&block.Bounds.Intersects(attempted));
+
+    if (block == null)
+        return;
+
+    Rectangle destination = block.Bounds;
+
+    Point offset = new(Math.Sign(movement.X) * BlockPuzzle.TileSize, Math.Sign(movement.Y) * BlockPuzzle.TileSize);
+
+    destination.Offset(offset);
+
+    if (!BlockPuzzle.Interior.Contains(destination))
+        return;
+
+    if (_blocks.Any(other =>other != block &&other.IsActive &&other.IsSolid &&other.Bounds.Intersects(destination)))
+        return;
+    if (_enemies.OfType<ICollidable>().Any(enemy =>enemy.IsCollisionEnabled &&enemy.Bounds.Intersects(destination)))
+        return;
+    if (_items.Any(item => item.Bounds.Intersects(destination)))
+        return;
+    block.Position += offset.ToVector2();
+}
 
     public void Update(GameTime gameTime)
     {
