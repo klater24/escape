@@ -29,16 +29,15 @@ public class Game1 : Game
     private Texture2D _projectileAtlas = null!;
     private Texture2D _bossAtlas = null!;
     private ProjectileManager _projectiles = null!;
-    private ProjectileFactory _projectileFactory = null!;
     private LevelManager _levelManager = null!;
     private Texture2D _exteriorTexture = null!;
-    private readonly List<Boss> _roomBosses = new();
+    private RoomCombat _roomCombat = null!;
     public Inventory Inventory { get; private set; } = null!;
     public GameStateManager States { get; } = new();
     public IGameTransition Transitions { get; set; } = new ImmediateGameTransition();
     public IInventoryScreen InventoryScreen { get; set; } = null!;
     private StateScreen _stateScreen = null!;
-
+    private Texture2D _doorsAtlas;
     public int Rupees { get; private set; } = 0;
     private SpriteFont _hudFont = null!;
     private HUD _hud = null!;
@@ -79,7 +78,6 @@ public class Game1 : Game
     protected override void Initialize()
     {
         Inventory = new Inventory();
-        Inventory.AddItem(ItemType.Bomb, Inventory.BombCapacity);
         RegisterResettable(Inventory);
         base.Initialize();
     }
@@ -102,38 +100,40 @@ public class Game1 : Game
         _itemAtlas = Content.Load<Texture2D>("zeldaitems");
         _projectileAtlas = Content.Load<Texture2D>("zelda");
         _bossAtlas = Content.Load<Texture2D>("boses");
-        
+        _doorsAtlas = Content.Load<Texture2D>("Textures/Blocks/doors");
 
         // Load the PixelPack block tiles
         _blockAtlas = Content.Load<Texture2D>("Textures/Blocks/PixelPack_Block_Atlas");
         _exteriorTexture = Content.Load<Texture2D>("Textures/Blocks/Room-Exterior");
 
-        _playerSheet = Content.Load<Texture2D>("Textures/Player/linkOrganized");
-        _player = new Player(new Vector2(100, 100), _playerSheet, Content.Load<Texture2D>("Textures/Player/link"));
+        _playerSheet = Content.Load<Texture2D>("Textures/Player/LinkOrganized");
+        _player = new Player(new Vector2(100, 100), _playerSheet);
 
         _hudAtlas = Content.Load<Texture2D>("Textures/UI/NES - The Legend of Zelda - Miscellaneous - HUD & Pause Screen");
         _hudFont = Content.Load<SpriteFont>("HUDFont");
         _hud = new HUD(_player, Inventory, _hudFont, _itemAtlas, _hudAtlas);  
-        InventoryScreen = new BasicInventoryScreen(Inventory, stateFont, _hudAtlas);      
+        InventoryScreen = new BasicInventoryScreen(Inventory, stateFont, _hudAtlas, _itemAtlas);      
 
         RegisterResettable(_player);
 
-        _projectileFactory = new ProjectileFactory(_projectileAtlas, _bossAtlas);
-        _projectiles = new ProjectileManager(_projectileFactory, _audio);
+        var projectileFactory = new ProjectileFactory(_projectileAtlas, _bossAtlas);
+        _projectiles = new ProjectileManager(projectileFactory, _audio);
         RegisterResettable(_projectiles);
 
-        _levelManager = new LevelManager(_blockAtlas, Path.Combine(Content.RootDirectory, "Levels"),
+        _levelManager = new LevelManager(_blockAtlas, _doorsAtlas, Path.Combine(Content.RootDirectory, "Levels"),
                                             Content, _itemAtlas, _player, _exteriorTexture, Inventory, AddRupees, _audio);
         ((BasicInventoryScreen)InventoryScreen).DungeonMap = _levelManager.DungeonMap;
+        _hud.DungeonMap = _levelManager.DungeonMap;
         RegisterResettable(_levelManager);
         _projectiles.BombExploded += _levelManager.BombWalls;
         Transitions = new ScreenTransition(new Vector2(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height),
             HudHeight, _levelManager.GetTransitionDirection);
-        _levelManager.RoomChanged += ConnectRoomCombat;
+        _roomCombat = new RoomCombat(_player, _projectiles, _levelManager);
+        _levelManager.RoomChanged += _roomCombat.ConnectRoom;
         _levelManager.RoomChanging += BeginRoomTransition;
-        ConnectRoomCombat();
+        _roomCombat.ConnectRoom();
 
-        _keyboardController = new KeyboardController(this, _player, _projectiles, _levelManager);
+        _keyboardController = GameKeyboardBindings.Create(this, _player, _projectiles, _levelManager);
         _keyboardController.Initialize();
     }
 
@@ -141,6 +141,7 @@ public class Game1 : Game
     protected override void Update(GameTime gameTime)
     {
         EvaluateOutcome();
+        _levelManager.DungeonMap.Update(gameTime);
         var stateBeforeInput = States.Current;
         bool wasAttacking = _player.IsAttacking;
         float previousHealth = _player.Health;
@@ -163,14 +164,7 @@ public class Game1 : Game
             EvaluateOutcome();
             if (States.CanUpdateGameplay)
             {
-                _projectiles.Obstacles = _levelManager.CurrentRoom.Blocks.Cast<ISolidCollider>()
-                    .Concat(_levelManager.CurrentRoom.ExteriorWalls)
-                    .Concat(_levelManager.CurrentRoom.BombableWalls).ToArray();
-                _projectiles.Update(gameTime);
-                foreach (var enemy in _levelManager.CurrentRoom.Enemies.OfType<IDamageable>())
-                    CombatCollisionHandler.Resolve(_player, enemy);
-                _projectiles.ResolveCombat(_player, _levelManager.CurrentRoom.Enemies.OfType<IDamageable>());
-                
+                _roomCombat.Update(gameTime);
                 EvaluateOutcome();
                 if (States.CanUpdateGameplay) _levelManager.CheckDoorTransitions();
             }
@@ -197,6 +191,7 @@ public class Game1 : Game
     private void DrawScene(GameState state, GameTime gameTime)
     {
         GraphicsDevice.Clear(Color.CornflowerBlue);
+        _hud.CurrentRoomId = _levelManager.CurrentRoom.Id;
 
         if (state != GameState.Inventory)
         {
@@ -268,7 +263,6 @@ public class Game1 : Game
         Transitions.Cancel();
         Rupees = 0;
         _resetCoordinator.Reset();
-        Inventory.AddItem(ItemType.Bomb, Inventory.BombCapacity);
         InventoryScreen.Reset();
         States.Reset();
     }
@@ -296,30 +290,6 @@ public class Game1 : Game
     private void OnItemAdded(ItemType item, int quantity) => _audio.PlaySound("ItemPickup");
     private void OnItemRemoved(ItemType item, int quantity) => _audio.PlaySound("main");
 
-    private void ConnectRoomCombat()
-    {
-        foreach (var boss in _roomBosses)
-            boss.FireRequested -= SpawnBossProjectile;
-        _roomBosses.Clear();
-        _projectiles.Reset();
-        _projectiles.Obstacles = _levelManager.CurrentRoom.Blocks.Cast<ISolidCollider>()
-            .Concat(_levelManager.CurrentRoom.ExteriorWalls)
-            .Concat(_levelManager.CurrentRoom.BombableWalls).ToArray();
-        foreach (var boss in _levelManager.CurrentRoom.Enemies.OfType<Boss>())
-        {
-            boss.FireRequested += SpawnBossProjectile;
-            _roomBosses.Add(boss);
-        }
-    }
-
-    private void SpawnBossProjectile(Vector2 position)
-    {
-        if (_player.IsDefeated) return;
-        Vector2 direction = _player.Bounds.Center.ToVector2() - (position + new Vector2(8, 16));
-        if (direction.LengthSquared() < 0.001f) direction = Vector2.UnitX;
-        _projectiles.SpawnBossProjectile(position, direction);
-    }
-
     // Add a player or system so the game-wide reset can reach it
     public void RegisterResettable(IGameResettable system)
     {
@@ -329,6 +299,11 @@ public class Game1 : Game
 
     protected override void UnloadContent()
     {
+        _levelManager.RoomChanged -= _roomCombat.ConnectRoom;
+        _levelManager.RoomChanging -= BeginRoomTransition;
+        _projectiles.BombExploded -= _levelManager.BombWalls;
+        _roomCombat.DisconnectRoom();
+
         // Content owns and disposes the textures loaded through Content.Load.
         _spriteBatch.Dispose();
         _stateScreen.Dispose();

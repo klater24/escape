@@ -51,6 +51,7 @@ public class Room
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
     private readonly Texture2D _doorsAtlas;
+  
 
     public Room(
         RoomData data,
@@ -58,18 +59,21 @@ public class Room
         ContentManager content,
         Texture2D itemAtlas,
         Texture2D exteriorTexture,
+        Texture2D doorsAtlas,
         Player player,
         IInventory inventory,
         Action<int> addRupees,
         string roomId,
         HashSet<string> collectedItems,
-        Audio audio)
+        Audio audio,
+        HashSet<string> solvedPuzzleDoors)
     {
         Name = data.Name;
         RoomId = roomId;
         MapPosition = new Point(data.MapX, data.MapY);
         _data = data;
         _blockAtlas = blockAtlas;
+        _doorsAtlas = doorsAtlas;
         _content = content;
         _itemAtlas = itemAtlas;
         _player = player;
@@ -86,6 +90,16 @@ public class Room
         // Side rooms leave empty tiles as air and use solid tiles as platforms
         if (!IsSideScrolling) CreateFloor();
         CreateTileMap();
+        if (data.BlockPuzzle is { } puzzleData)
+        {
+            Door door = _doors.Single(door => door.Id == puzzleData.DoorId && door.IsPuzzleLocked);
+            _puzzle = new BlockPuzzle(puzzleData, door, _puzzleBlocks, solvedPuzzleDoors,
+                _blockAtlas, _content.Load<SpriteFont>("Fonts/StateFont"), data.TileMap)
+            {
+                HasClue = _hasPuzzleClue
+            };
+        }
+
         _enemyManager = new EnemyManager(_enemies);
         _itemManager = new ItemManager(_items);
         var enemyObstacles = _blocks.Where(block => block.IsSolid).Cast<ISolidCollider>()
@@ -138,6 +152,11 @@ public class Room
                     _inventory.AddItem(ItemType.Key);
                     break;
 
+                case Book when item == _puzzleClue && _puzzle != null:
+                    _puzzle.HasClue = true;
+                    _audio.PlaySound("ItemPickup");
+                    break;
+
                 case Book:
                     _inventory.AddItem(ItemType.Book);
                     break;
@@ -179,12 +198,9 @@ public class Room
             _items.Remove(item);
         }
     }
-    private void CreateBlock(string type, Vector2 position, float scale, bool isMovable = false)
+private void CreateBlock(string type, Vector2 position,float scale, bool isMovable = false)
 {
-    bool isSolid = type is "water"
-        or "brick"
-        or "metal"
-        or "wood";
+    bool isSolid = type is "water" or "brick" or "metal" or "wood";
 
     _blocks.Add(new Block(
         _blockAtlas,
@@ -206,7 +222,7 @@ private void CreateTileItem(string type, Vector2 position)
         "Triforce" => new Triforce(
             new AnimatedSprite(_itemAtlas, new[] { new Rectangle(272, 0, 16, 16), new Rectangle(272, 16, 16, 16) }, position, 0.25f, 2f),
             position),
-        "Book" => new Book(
+        "Book" or "PuzzleClue" => new Book(
             ItemSprites.CreateBook(_itemAtlas, position, 2f),
             position),
 
@@ -259,9 +275,17 @@ private void CreateTileItem(string type, Vector2 position)
             position,
             ItemType.Map),
 
+        "Compass" => new InventoryPickup(
+            ItemSprites.CreateCompass(_itemAtlas, position, 2f),
+            position,
+            ItemType.Compass),
+
         _ => throw new ArgumentException(
             $"Unknown item type: {type}")
     };
+
+    if (type == "PuzzleClue")
+        _puzzleClue = item;
 
     _items.Add(item);
     _itemKeys.Add(item, GetCollectedItemKey(type, position));
@@ -423,6 +447,28 @@ private void CreateTileMap()
                 case "B":
                     CreateBlock("brick", position, tileScale);
                     break;
+                case "J":
+                     CreateBlock("wood", position, tileScale, true);
+                     _puzzleBlocks.Add(_blocks[^1]);
+                    break;
+
+                case "S":
+                    CreateBlock("wood", position, tileScale, true);
+                    break;
+
+                case "I":
+                    _hasPuzzleClue = IsCollectedItem("PuzzleClue", position);
+                    CreateTileItem("PuzzleClue", position);
+                    break;
+
+                
+                case "N":
+                    CreateBlock("metal", position, tileScale);
+                    break;
+
+                case "V":
+                    CreateBlock("water", position, tileScale);
+                    break;
                 //enemies
                 case "E":
                     CreateTileEnemy("Run", position);
@@ -492,10 +538,10 @@ private void CreateTileMap()
                 case "Q":
                     CreateTileItem("Map", position);
                     break;
-                case "J":
-                    CreateBlock("wood", position, tileScale, true);
-                    _puzzleBlocks.Add(_blocks[^1]);
-                     break;
+
+                case "U":
+                    CreateTileItem("Compass", position);
+                    break;
 
                 default:
                     throw new ArgumentException(
@@ -545,12 +591,93 @@ private bool HasDoor(string direction)
     return false;
 }
 
-private bool HasVisibleDoor(string direction) => _doors.Any(door =>
-    door.Direction.Equals(direction, StringComparison.OrdinalIgnoreCase) && !door.IsBombable);
+private DoorAppearance GetDoorAppearance(string direction)
+{
+    Door? door = _doors.FirstOrDefault(door =>
+        door.Direction.Equals(
+            direction,
+            StringComparison.OrdinalIgnoreCase));
+
+    if (door == null)
+        return DoorAppearance.Wall;
+
+    if (door.WasBombed)
+        return DoorAppearance.BlownOpen;
+
+    return door.Type switch
+    {
+        DoorType.Open => DoorAppearance.Door,
+        DoorType.Locked => DoorAppearance.Locked,
+        DoorType.Bombable => DoorAppearance.Wall,
+        _ => DoorAppearance.Wall
+    };
+}
 
 public IEnumerable<ISolidCollider> BombableWalls => _doors
     .Where(door => door.IsBombable)
     .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
+
+    internal void TryPushBlock(Vector2 movement)
+{
+    if (movement == Vector2.Zero)
+        return;
+
+    if (movement.X != 0 && movement.Y != 0)
+        return;
+
+    // Predict where the player is trying to move.
+    Rectangle attempted = _player.Bounds;
+
+    attempted.Offset(
+        (int)Math.Ceiling(Math.Abs(movement.X))
+            * Math.Sign(movement.X),
+        (int)Math.Ceiling(Math.Abs(movement.Y))
+            * Math.Sign(movement.Y));
+
+    // Find a movable block in the player's path.
+    Block? block = _blocks.Find(block =>
+        block.IsMovable &&
+        block.IsActive &&
+        block.Bounds.Intersects(attempted));
+
+    if (block == null)
+        return;
+
+    // Calculate the destination one tile away.
+    Rectangle destination = block.Bounds;
+
+    Point offset = new(
+        Math.Sign(movement.X) * BlockPuzzle.TileSize,
+        Math.Sign(movement.Y) * BlockPuzzle.TileSize);
+
+    destination.Offset(offset);
+
+    // Check room boundaries.
+    if (!BlockPuzzle.Interior.Contains(destination))
+        return;
+
+    // Check other solid blocks.
+    if (_blocks.Any(other =>
+        other != block &&
+        other.IsActive &&
+        other.IsSolid &&
+        other.Bounds.Intersects(destination)))
+        return;
+
+    // Check enemies.
+    if (_enemies.OfType<ICollidable>().Any(enemy =>
+        enemy.IsCollisionEnabled &&
+        enemy.Bounds.Intersects(destination)))
+        return;
+
+    // Check items.
+    if (_items.Any(item =>
+        item.Bounds.Intersects(destination)))
+        return;
+
+    // Move the block.
+    block.Position += offset.ToVector2();
+}
 
     public void Update(GameTime gameTime)
     {
@@ -561,21 +688,17 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
         _itemManager.Update(gameTime);
 
         CheckItemCollisions();
+        _puzzle?.CheckArrangement();
     }
 
     public void Draw(SpriteBatch spriteBatch)
     {
         _exterior.Draw(spriteBatch);
 
-        bool hasUpDoor = HasVisibleDoor("Top");
-        bool hasLeftDoor = HasVisibleDoor("Left");
-        bool hasRightDoor = HasVisibleDoor("Right");
-        bool hasDownDoor = HasVisibleDoor("Bottom");
-
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasUpDoor, "up");
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasLeftDoor, "left");
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasRightDoor, "right");
-        _exterior.DrawOpening(spriteBatch, _blockAtlas, hasDownDoor, "down");
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Top"), DoorDirection.Up);
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Left"), DoorDirection.Left);
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Right"), DoorDirection.Right);
+        _exterior.DrawOpening(spriteBatch, _doorsAtlas, GetDoorAppearance("Bottom"), DoorDirection.Down);
 
         foreach (Block tile in _floorTiles)
             tile.Draw(spriteBatch);
@@ -585,6 +708,7 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
 
         _enemyManager.Draw(spriteBatch);
         _itemManager.Draw(spriteBatch);
+        _puzzle?.Draw(spriteBatch);
     }
 
     public void Reset()

@@ -1,0 +1,38 @@
+{
+  "Id": "Room6",
+  "MapX": -1,
+  "MapY": 1,
+  "RoomType": "TopDown",
+  "Name": "Room6",
+  "SpawnX": 250,
+  "SpawnY": 250,
+  "TileMap": [
+    "(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)(0)",
+    "(0)(0)(V)(V)(V)(0)(0)(V)(V)(0)(0)(0)",
+    "(0)(0)(V)(0)(0)(0)(0)(0)(0)(0)(0)(0)",
+    "(0)(0)(V)(0)(V)(V)(0)(V)(V)(0)(0)(0)",
+    "(0)(0)(V)(0)(V)(V)(0)(V)(0)(0)(0)(0)",
+    "(0)(0)(0)(0)(V)(0)(0)(V)(0)(0)(0)(0)",
+    "(0)(0)(0)(0)(V)(0)(0)(V)(0)(0)(0)(0)"
+  ],
+  "Doors": [
+    {
+      "Direction": "Top",
+      "Id": "Room6.Top",
+      "Type": "Open",
+      "DestinationRoom": "Room5",
+      "DestinationDoor": "Bottom",
+      "SpawnX": 360,
+      "SpawnY": 97
+    },
+    {
+      "Direction": "Bottom",
+      "Id": "Room6.Bottom",
+      "Type": "Open",
+      "DestinationRoom": "Room8",
+      "DestinationDoor": "Top",
+      "SpawnX": 360,
+      "SpawnY": 370
+    }
+  ]
+}

@@ -18,6 +18,7 @@ public class AnimatedSprite : ISprite
     private float _elapsed;
 
     public Vector2 Position { get; set; }
+    internal int CurrentFrame => _currentFrame;
     public Vector2 FrameAnchor { get; set; }
     public Vector2 AnchorBodySize { get; set; }
 

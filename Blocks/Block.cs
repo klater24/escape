@@ -14,10 +14,11 @@ public class Block : IBlock
     private Vector2 _position;
     private readonly int _tileSize;
 
-    public Block(Texture2D atlas, string blockType, Vector2 position, float scale = 1f,bool isSolid = false,bool isMovable = false)
+public Block(Texture2D atlas, string blockType, Vector2 position, float scale = 1f, bool isSolid = false, bool isMovable = false)
 {
     if (!float.IsFinite(scale) || scale <= 0f)
-        throw new ArgumentOutOfRangeException(nameof(scale));
+        throw new ArgumentOutOfRangeException(
+            nameof(scale), "Scale must be positive and finite.");
 
     _tileSize = Math.Max(1, (int)MathF.Ceiling(32f * scale));
 

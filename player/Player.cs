@@ -3,7 +3,8 @@ using escape.Collisions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using escape.Sprites;
-using System;
+using escape;
+
 public enum Direction
 {
     Up,
@@ -11,17 +12,13 @@ public enum Direction
     Left,
     Right
 }
-public enum State
-{
-    Idle,
-    Walking,
-    Attacking,
-    Damaged
-}
 
 public class Player : IGameResettable, IMoveCollider
 {
-    public Rectangle Bounds => new Rectangle((int)position.X, (int)position.Y, 48, 48);
+    private Vector2 _position;
+    private readonly Vector2 _initialPosition;
+
+    public Rectangle Bounds => new Rectangle((int)Position.X, (int)Position.Y, 48, 48);
     public Collision Category => Collision.Player;
     public const int StartingHealth = 3;
     public int MaxHealth { get; private set; } = StartingHealth;
@@ -30,19 +27,24 @@ public class Player : IGameResettable, IMoveCollider
     public bool IsCollisionEnabled => !IsDefeated;
     public Vector2 Position
     {
-        get => position;
+        get => _position;
         set
         {
-            position = value;
-            UpdateSpritePositions();
+            _position = value;
+            _sprites.SetPosition(value);
         }
     }
+    internal Action<Vector2>? BeforeTopDownMove { get; set; }
+
     // The obstacles that the player can collide with
     public IReadOnlyList<ISolidCollider> Obstacles { get; set; }
         = Array.Empty<ISolidCollider>();
     private Direction facingDirection;
-    private readonly escape.SideScrollingMovement _sideMovement = new();
+    private readonly SideScrollingMovement _sideMovement = new();
+    private Vector2 _topDownVelocity;
     public bool IsSideScrolling { get; private set; }
+
+    private bool CanStartAction => !IsDefeated && _state.CanStartAction;
 
     public void SetSideScrolling(bool enabled)
     {
@@ -55,161 +57,85 @@ public class Player : IGameResettable, IMoveCollider
 
     public void Jump()
     {
-        if (IsSideScrolling && !IsDefeated && currentState != State.Attacking && currentState != State.Damaged)
+        if (IsSideScrolling && CanStartAction)
             _sideMovement.TryJump(this, Obstacles);
     }
-    public Vector2 position, initialPosition;
-    //Index 0 for Up, Index 1 for down, Index 2 for side
-    private AnimatedSprite[] attackUDS = new AnimatedSprite[3];
-    private AnimatedSprite[] walkingUDS = new AnimatedSprite[3];
-    private StaticSprite[] idleUDS = new StaticSprite[3];
-    private AnimatedSprite damaged;
-    private State currentState;
-    private float attackTimer, damageTimer;
-    private const float AttackDuration = 0.48f;
-    private const float MovementSpeed = 1.5f;
-    private const float damageDuration = 0.72f;
-    private const float DamageCooldown = 5f;
-    private float damageCooldownTimer;
-    private const float SwordActiveStart = 0.12f;
-    private const float SwordActiveEnd = 0.36f;
+    private readonly PlayerSprites _sprites;
+    private readonly PlayerStateMachine _state = new();
+    private const float TopDownSpeed = 90f; // Pixels per second, equivalent to 1.5 per update at 60 Hz.
+
     public SwordHitbox Sword { get; }
-    public bool IsAttacking => !IsDefeated && currentState == State.Attacking;
-    public bool IsSwordActive => IsAttacking &&
-        attackTimer >= SwordActiveStart && attackTimer < SwordActiveEnd;
+    public bool IsAttacking => !IsDefeated && _state.Current == PlayerState.Attacking;
+    public bool IsSwordActive => IsAttacking && _state.IsSwordActive;
 
-        public Player(Vector2 intiPos, Texture2D spriteSheet, Texture2D attackSheet)
-        {
+    public Player(Vector2 intiPos, Texture2D spriteSheet)
+    {
         facingDirection = Direction.Down;
-        position = intiPos;
-        currentState = State.Idle;
-        initialPosition = intiPos;
+        _initialPosition = intiPos;
         Sword = new SwordHitbox(this);
-
-        //walk
-        walkingUDS[0] = new AnimatedSprite(spriteSheet, Frames(0, 4, 5), intiPos);
-        walkingUDS[1] = new AnimatedSprite(spriteSheet, Frames(0, 0, 1), intiPos);
-        walkingUDS[2] = new AnimatedSprite(spriteSheet, Frames(0, 2, 3), intiPos);
-        Texture2D swordSheet = attackSheet;
-        Rectangle[] attackUpFrame = { new(1, 109, 16, 16), new(18, 97, 16, 28), new(35, 98, 16, 27), new(52, 106, 16, 19) };
-        Rectangle[] attackDownFrame = { new(1, 47, 16, 16), new(18, 47, 16, 27), new(35, 47, 16, 23), new(52, 47, 16, 19) };
-        Rectangle[] attackSideFrame = { new(1, 77, 16, 16), new(18, 77, 27, 16), new(46, 77, 23, 16), new(70, 77, 19, 16) };
-        //attack
-        attackUDS[0] = new AnimatedSprite(swordSheet, attackUpFrame, intiPos);
-        attackUDS[1] = new AnimatedSprite(swordSheet, attackDownFrame, intiPos);
-        attackUDS[2] = new AnimatedSprite(swordSheet, attackSideFrame, intiPos);
-        foreach (var sprite in attackUDS)
-            sprite.AnchorBodySize = new Vector2(16, 16);
-        attackUDS[0].FrameAnchor = new Vector2(0, 1);
-        //idle
-        idleUDS[0] = new StaticSprite(spriteSheet, Frame(4, 0), intiPos);
-        idleUDS[1] = new StaticSprite(spriteSheet, Frame(0, 0), intiPos);
-        idleUDS[2] = new StaticSprite(spriteSheet, Frame(2, 0), intiPos);
-        //damage
-        damaged = new AnimatedSprite(spriteSheet, Frames(8, 1, 3), intiPos);
-    }
-
-    private Rectangle Frame(int column, int row)
-    {
-        return new Rectangle(1 + column * 17, 1 + row * 17, 16, 16);
-    }
-
-    private Rectangle[] Frames(int row, int startColumn, int endColumn)
-    {
-        Rectangle[] frames = new Rectangle[endColumn - startColumn + 1];
-
-        for (int x = startColumn; x <= endColumn; x++)
-        {
-            frames[x - startColumn] = Frame(x, row);
-        }
-
-        return frames;
+        _sprites = SpriteFactory.CreatePlayerSprites(spriteSheet, intiPos);
+        Position = intiPos;
     }
 
     public Vector2 getPosit()
     {
-        return position;
+        return Position;
     }
     public void Move(Direction direct)
     {
-        if (IsDefeated) return;
-        // Up and down still belong to the dungeon controls but cannot move the player through the air
-        if (IsSideScrolling && (direct == Direction.Up || direct == Direction.Down)) return;
-        if (currentState == State.Attacking || currentState == State.Damaged)
-        {
+        if (!CanStartAction) return;
+        if (IsSideScrolling && (direct == Direction.Up || direct == Direction.Down))
             return;
-        }
-        currentState = State.Walking;
-        facingDirection = direct;
 
-        // Now movement is based on a requested direction
+        _state.Walk();
+        facingDirection = direct;
+        _sprites.Face(direct);
+
         Vector2 movement = direct switch
         {
-            Direction.Up => new Vector2(0, -1),
-            Direction.Down => new Vector2(0, 1),
-            Direction.Left => new Vector2(-1, 0),
-            Direction.Right => new Vector2(1, 0),
+            Direction.Up => -Vector2.UnitY,
+            Direction.Down => Vector2.UnitY,
+            Direction.Left => -Vector2.UnitX,
+            Direction.Right => Vector2.UnitX,
             _ => Vector2.Zero
         };
 
-        // Directional movement speed
-        if (direct == Direction.Left || direct == Direction.Right)
-        {
-            // Adjust the movement speed for horizontal movement
-            SpriteEffects effects = direct == Direction.Left
-                ? SpriteEffects.FlipHorizontally
-                : SpriteEffects.None;
-
-            walkingUDS[2].SetSpriteEffects(effects);
-            attackUDS[2].SetSpriteEffects(effects);
-            attackUDS[2].FrameAnchor = direct == Direction.Left ? Vector2.UnitX : Vector2.Zero;
-            idleUDS[2].SetSpriteEffects(effects);
-        }
-
-        // Move the player while resolving collisions with obstacles
         if (IsSideScrolling)
             _sideMovement.SetHorizontalInput(movement.X);
         else
-            EnvironmentCollisionResolver.Move(this, movement * MovementSpeed, Obstacles);
+            _topDownVelocity += movement * TopDownSpeed;
     }
+
     public Direction GetFacingDirection()
     {
         return facingDirection;
     }
     public void Attack()
     {
-        if (IsDefeated) return;
-        if (currentState == State.Attacking || currentState == State.Damaged)
-            return;
+        if (!CanStartAction) return;
 
-        currentState = State.Attacking;
-        attackTimer = 0f;
+        _state.StartAttack();
         Sword.Reset();
-        foreach (var sprite in attackUDS)
-            sprite.Reset();
-        UpdateSpritePositions();
+        _sprites.StartAttack(Position);
     }
     public void Walk()
     {
         if (IsDefeated) return;
-        currentState = State.Walking;
+        _state.Walk();
     }
     public void Idle()
     {
         if (IsDefeated) return;
-        currentState = State.Idle;
+        _state.Idle();
     }
     public void Damage()
     {
-        if (IsDefeated || damageCooldownTimer > 0f)
+        if (IsDefeated || !_state.CanTakeDamage)
             return;
         Health = Math.Max(Health - 0.5f, 0f);
         CancelAttack();
-        damageCooldownTimer = DamageCooldown;
-        currentState = State.Damaged;
-        damageTimer = 0f;
-        damaged.Reset();
-        damaged.Position = position;        
+        _state.StartDamage();
+        _sprites.StartDamage(Position);
     }
     public void RestoreHealth(float amount = 0.5f)
     {
@@ -229,174 +155,60 @@ public class Player : IGameResettable, IMoveCollider
     }
     public void StopMoving()
     {
-        if (currentState == State.Walking)
-        {
-            currentState = State.Idle;
-        }
+        _topDownVelocity = Vector2.Zero;
+        _state.StopMoving();
     }
+
     public void Reset()
     {
         SetSideScrolling(false);
         MaxHealth = StartingHealth;
         Health = MaxHealth;
-        position = initialPosition;
         facingDirection = Direction.Down;
-        currentState = State.Idle;
-        damageCooldownTimer = 0f;
-        damageTimer = 0f;
-        attackTimer = 0f;
+        _state.Reset();
         Sword.Reset();
-        foreach (var sprite in attackUDS)
-        {
-            sprite.Reset();
-            sprite.SetSpriteEffects(SpriteEffects.None);
-        }
-        foreach (var sprite in walkingUDS)
-        {
-            sprite.Reset();
-            sprite.SetSpriteEffects(SpriteEffects.None);
-        }
-        damaged.Reset();
-        attackUDS[2].FrameAnchor = Vector2.Zero;
-        UpdateSpritePositions();
+        _sprites.Reset();
+        Position = _initialPosition;
     }
 
     public void CancelAttack()
     {
-        attackTimer = 0f;
+        _state.CancelAttack();
         Sword.Reset();
-        if (currentState == State.Attacking)
-            currentState = State.Idle;
     }
 
     public void Update(GameTime gameTime)
     {
+        // Held commands supply velocity again each update.
+        Vector2 topDownVelocity = _topDownVelocity;
+        _topDownVelocity = Vector2.Zero;
         if (IsDefeated) return;
+
+        float elapsedSeconds = (float)gameTime.ElapsedGameTime.TotalSeconds;
         // Gravity keeps running during attacks and damage so the player cannot hover
-        if (IsSideScrolling) _sideMovement.Update(this, Obstacles, gameTime);
-        damageCooldownTimer = MathF.Max(
-            0f,
-            damageCooldownTimer - (float)gameTime.ElapsedGameTime.TotalSeconds
-        );
-
-        if (currentState == State.Walking)
+        if (IsSideScrolling)
+            _sideMovement.Update(this, Obstacles, gameTime);
+        else
         {
-            if (facingDirection == Direction.Up)
+            Vector2 displacement = topDownVelocity * elapsedSeconds;
+            if (displacement.X != 0f)
             {
-                walkingUDS[0].Update(gameTime);
+                Vector2 horizontal = new(displacement.X, 0f);
+                BeforeTopDownMove?.Invoke(horizontal);
+                EnvironmentCollisionResolver.Move(this, horizontal, Obstacles);
             }
-            else if (facingDirection == Direction.Down)
+            if (displacement.Y != 0f)
             {
-                walkingUDS[1].Update(gameTime);
-            }
-            else
-            {
-                walkingUDS[2].Update(gameTime);
+                Vector2 vertical = new(0f, displacement.Y);
+                BeforeTopDownMove?.Invoke(vertical);
+                EnvironmentCollisionResolver.Move(this, vertical, Obstacles);
             }
         }
-        else if (currentState == State.Attacking)
-        {
-            attackTimer += (float)gameTime.ElapsedGameTime.TotalSeconds;
 
-            if (facingDirection == Direction.Up)
-            {
-                attackUDS[0].Update(gameTime);
-            }
-            else if (facingDirection == Direction.Down)
-            {
-                attackUDS[1].Update(gameTime);
-            }
-            else
-            {
-                attackUDS[2].Update(gameTime);
-            }
-
-            if (attackTimer >= AttackDuration)
-            {
-                attackTimer = 0f;
-                currentState = State.Idle;
-            }
-        }
-        else if (currentState == State.Damaged)
-        {
-            damageTimer += (float)gameTime.ElapsedGameTime.TotalSeconds;
-
-            damaged.Update(gameTime);
-
-            if (damageTimer >= damageDuration)
-            {
-                damageTimer = 0f;
-                currentState = State.Idle;
-            }
-        }
+        _sprites.Update(_state.Current, facingDirection, gameTime);
+        _state.Update(elapsedSeconds);
     }
 
-    private void UpdateSpritePositions()
-    {
-        idleUDS[0].Position = position;
-        idleUDS[1].Position = position;
-        idleUDS[2].Position = position;
-
-        walkingUDS[0].Position = position;
-        walkingUDS[1].Position = position;
-        walkingUDS[2].Position = position;
-
-        attackUDS[0].Position = position;
-        attackUDS[1].Position = position;
-        attackUDS[2].Position = position;
-
-        damaged.Position = position;
-    }
-    public void Draw(SpriteBatch spriteBatch){
-       if(currentState == State.Idle)
-       {
-           if (facingDirection == Direction.Up)
-           {
-                idleUDS[0].Draw(spriteBatch);
-           }
-
-            else if (facingDirection == Direction.Down)
-            {
-                idleUDS[1].Draw(spriteBatch);
-            }
-            else
-            {
-                idleUDS[2].Draw(spriteBatch);
-            }
-       }
-       else if(currentState == State.Walking)
-       {
-           if (facingDirection == Direction.Up)
-           {
-                walkingUDS[0].Draw(spriteBatch);
-           }
-            else if (facingDirection == Direction.Down)
-            {
-                walkingUDS[1].Draw(spriteBatch);
-            }
-            else
-            {
-                walkingUDS[2].Draw(spriteBatch);
-            }
-       }
-       else if(currentState == State.Attacking)
-       {
-           if (facingDirection == Direction.Up)
-           {
-                attackUDS[0].Draw(spriteBatch);
-           }
-            else if (facingDirection == Direction.Down)
-            {
-                attackUDS[1].Draw(spriteBatch);
-            }
-            else
-            {
-                attackUDS[2].Draw(spriteBatch);
-            }
-        }
-        else if (currentState == State.Damaged)
-        {
-            damaged.Draw(spriteBatch);
-        }
-    }
+    public void Draw(SpriteBatch spriteBatch) =>
+        _sprites.Draw(_state.Current, facingDirection, spriteBatch);
 }
