@@ -21,13 +21,13 @@ public sealed class Audio
         var effect1 = content.Load<SoundEffect>("SoundEffects/damage");
         var effect2 = content.Load<SoundEffect>("SoundEffects/attack");
         var effect3 = content.Load<SoundEffect>("SoundEffects/explode");
-        var effect4 = content.Load<SoundEffect>("SoundEffects/inventory");
+        //var effect4 = content.Load<SoundEffect>("SoundEffects/inventory");
         _soundEffects["main"] = effect;
         _soundEffects["ItemPickup"] = effect;
         _soundEffects["damage"]=effect1; 
         _soundEffects["attack"]= effect2; 
         _soundEffects["explode"] = effect3;
-        _soundEffects["inventory"] = effect4;
+       // _soundEffects["inventory"] = effect4;
         _music["MainTheme"] = content.Load<Song>("SoundEffects/bg");
     }
 
