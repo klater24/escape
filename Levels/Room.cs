@@ -625,7 +625,7 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
     if (movement.X != 0 && movement.Y != 0)
         return;
 
-    // Predict where the player is trying to move.
+
     Rectangle attempted = _player.Bounds;
 
     attempted.Offset(
@@ -634,7 +634,7 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
         (int)Math.Ceiling(Math.Abs(movement.Y))
             * Math.Sign(movement.Y));
 
-    // Find a movable block in the player's path.
+    
     Block? block = _blocks.Find(block =>
         block.IsMovable &&
         block.IsActive &&
@@ -643,7 +643,6 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
     if (block == null)
         return;
 
-    // Calculate the destination one tile away.
     Rectangle destination = block.Bounds;
 
     Point offset = new(
@@ -652,30 +651,22 @@ public IEnumerable<ISolidCollider> BombableWalls => _doors
 
     destination.Offset(offset);
 
-    // Check room boundaries.
     if (!BlockPuzzle.Interior.Contains(destination))
         return;
 
-    // Check other solid blocks.
     if (_blocks.Any(other =>
         other != block &&
         other.IsActive &&
         other.IsSolid &&
         other.Bounds.Intersects(destination)))
         return;
-
-    // Check enemies.
     if (_enemies.OfType<ICollidable>().Any(enemy =>
         enemy.IsCollisionEnabled &&
         enemy.Bounds.Intersects(destination)))
         return;
-
-    // Check items.
     if (_items.Any(item =>
         item.Bounds.Intersects(destination)))
         return;
-
-    // Move the block.
     block.Position += offset.ToVector2();
 }
 
