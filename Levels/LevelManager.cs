@@ -1,13 +1,8 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using escape.Blocks;
 using escape.Collisions;
 using Microsoft.Xna.Framework.Content;
 using escape.Interfaces;
-using System.Linq;
 using escape.Sounds;
 
 namespace escape.Levels;
@@ -25,9 +20,11 @@ public class LevelManager : IGameResettable
     private readonly Texture2D _exteriorTexture;
     private readonly IInventory _inventory;
     private readonly HashSet<string> _collectedItems = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _solvedPuzzleDoors = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _bombedPassages = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _unlockedPassages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DoorState> _passageStates =
+                                    new(StringComparer.OrdinalIgnoreCase);
+    
+    private readonly HashSet<string> _solvedPuzzleDoors =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly Texture2D _doorsAtlas;
     private static string PassageKey(string roomId, Door door)
     {
@@ -40,13 +37,18 @@ public class LevelManager : IGameResettable
     public void BombWalls(Rectangle blastBounds)
     {
         bool changed = false;
+
         foreach (Door door in CurrentRoom.Doors)
         {
-            if (!door.TryBomb(blastBounds)) continue;
-            _bombedPassages.Add(PassageKey(CurrentRoom.RoomId, door));
+            if (!door.TryBomb(blastBounds))
+                continue;
+
+            _passageStates[PassageKey(CurrentRoom.RoomId, door)] = DoorState.Bombed;
             changed = true;
         }
-        if (changed) RefreshPlayerObstacles();
+
+        if (changed)
+            RefreshPlayerObstacles();
     }
 
     public Room CurrentRoom { get; private set; }
@@ -97,10 +99,19 @@ public class LevelManager : IGameResettable
         {
             string passage = PassageKey(roomId, door);
 
-            if (door.IsBombable && _bombedPassages.Contains(passage))
-                door.RestoreBombed();
-            else if (_unlockedPassages.Contains(passage))
-                door.RestoreOpening();
+            if (!_passageStates.TryGetValue(passage, out DoorState state))
+                continue;
+
+            switch (state)
+            {
+                case DoorState.Open:
+                    door.RestoreOpening();
+                    break;
+
+                case DoorState.Bombed:
+                    door.RestoreBombed();
+                    break;
+            }
         }
 
         _currentSpawn = new Vector2(data.SpawnX, data.SpawnY);
@@ -109,8 +120,6 @@ public class LevelManager : IGameResettable
         _player.SetSideScrolling(CurrentRoom.IsSideScrolling);
         RefreshPlayerObstacles();
 
-        _currentSpawn = new Vector2(data.SpawnX, data.SpawnY);
-        _player.Position = _currentSpawn;
         RoomChanged?.Invoke();
     }
 
@@ -168,13 +177,15 @@ public class LevelManager : IGameResettable
                 door.NextRoom,
                 door.NextDoor);
 
-            // Validate the destination before spending a key.
             bool wasLocked = door.IsLocked;
 
-            if (!door.TryUnlock(_inventory)) return false;
+            if (!door.TryUnlock(_inventory))
+                return false;
 
             if (wasLocked)
-                _unlockedPassages.Add(PassageKey(CurrentRoom.RoomId, door));
+            {
+                _passageStates[PassageKey(CurrentRoom.RoomId, door)] = DoorState.Open;
+            }
 
             ChangeRoom(door.NextRoom, spawnPosition);
 
@@ -239,9 +250,8 @@ public void CheckDoorTransitions()
     {
         _doorTransitioned = false;
         _collectedItems.Clear();
-        _bombedPassages.Clear();
+        _passageStates.Clear();
         _solvedPuzzleDoors.Clear();
-        _unlockedPassages.Clear();
         DungeonMap.Reset();
         LoadRoom(StartingRoom);
     }
