@@ -127,13 +127,15 @@ public class RoomTileFactory
     public Block CreateBlock(string type, Vector2 position, float scale)
     {
         bool isSolid = type is "water" or "brick" or "metal" or "wood";
+        bool isMovable = type == "wood";
 
         return new Block(
             _blockAtlas,
             type,
             position,
             scale,
-            isSolid);
+            isSolid,
+            isMovable);
     }
 
     // Creates enemies.

@@ -42,7 +42,7 @@
     {
       "Direction": "Left",
       "Id": "Room1.Left",
-      "Type": "Open",
+      "Type": "Locked",
       "DestinationRoom": "Room5",
       "DestinationDoor": "Right",
       "SpawnX": 114,

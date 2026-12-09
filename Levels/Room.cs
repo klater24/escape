@@ -305,6 +305,8 @@ public class Room
                 _blocks.Add(block);
                 _puzzleBlocks.Add(block);
             },
+            ["S"] = position => _blocks.Add(
+                _tileFactory.CreateBlock("wood", position, tileScale)),
             ["N"] = position => _blocks.Add(
                 _tileFactory.CreateBlock("metal", position, tileScale)),
             ["V"] = position => _blocks.Add(
@@ -417,7 +419,7 @@ public class Room
         {
             DoorState.Open => DoorAppearance.Door,
             DoorState.Locked => DoorAppearance.Locked,
-            DoorState.PuzzleLocked => DoorAppearance.Locked,
+            DoorState.PuzzleLocked => DoorAppearance.Puzzle,
             DoorState.Bombable => DoorAppearance.Wall,
             DoorState.Bombed => DoorAppearance.BlownOpen,
             _ => DoorAppearance.Wall

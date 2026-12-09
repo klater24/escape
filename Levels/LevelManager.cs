@@ -120,8 +120,6 @@ public class LevelManager : IGameResettable
         _player.SetSideScrolling(CurrentRoom.IsSideScrolling);
         RefreshPlayerObstacles();
 
-        _currentSpawn = new Vector2(data.SpawnX, data.SpawnY);
-        _player.Position = _currentSpawn;
         RoomChanged?.Invoke();
     }
 
