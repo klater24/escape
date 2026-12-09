@@ -8,6 +8,7 @@ public enum DoorState
     Open,
     Locked,
     Bombable,
+    PuzzleLocked,
     Bombed
 }
 
@@ -18,7 +19,7 @@ public class DoorStateMachine
     public bool IsLocked => CurrentState == DoorState.Locked;
     public bool IsBombable => CurrentState == DoorState.Bombable;
     public bool WasBombed => CurrentState == DoorState.Bombed;
-
+    public bool IsPuzzleLocked => CurrentState == DoorState.PuzzleLocked;
     public DoorStateMachine(string? initialState = "Open")
     {
         CurrentState = ParseState(initialState);
@@ -26,16 +27,22 @@ public class DoorStateMachine
 
     public bool CanTraverse(IInventory inventory)
     {
-        if (IsBombable || IsLocked && !inventory.HasItem(ItemType.Key))
+        if (IsBombable || IsPuzzleLocked)
             return false;
+
+        if (IsLocked)
+            return inventory.HasItem(ItemType.Key);
 
         return true;
     }
 
     public bool TryUnlock(IInventory inventory)
     {
+        if (IsBombable || IsPuzzleLocked)
+            return false;
+
         if (!IsLocked)
-            return !IsBombable;
+            return true;
 
         if (!inventory.RemoveItem(ItemType.Key))
             return false;
@@ -74,6 +81,7 @@ public class DoorStateMachine
             "locked" => DoorState.Locked,
             "bombable" => DoorState.Bombable,
             "bombed" => DoorState.Bombed,
+            "puzzlelocked" => DoorState.PuzzleLocked,
             _ => DoorState.Open
         };
     }

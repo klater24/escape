@@ -43,6 +43,9 @@ public class RoomTileFactory
             ["Book"] = position => new Book(
                 ItemSprites.CreateBook(_itemAtlas, position, 2f), position),
 
+            ["PuzzleClue"] = position => new Book(
+                ItemSprites.CreateBook(_itemAtlas, position, 2f), position),
+
             ["Key"] = position => new Key(
                 ItemSprites.CreateKey(_itemAtlas, position, 2f), position),
 
@@ -123,7 +126,7 @@ public class RoomTileFactory
     // Creates blocks.
     public Block CreateBlock(string type, Vector2 position, float scale)
     {
-        bool isSolid = type is "water" or "brick" or "metal";
+        bool isSolid = type is "water" or "brick" or "metal" or "wood";
 
         return new Block(
             _blockAtlas,
