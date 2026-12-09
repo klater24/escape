@@ -1,7 +1,3 @@
-
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
@@ -16,7 +12,7 @@ namespace escape.Levels;
 
 public class Room
 {
-    private readonly Audio _audio;
+   private readonly Audio _audio;
     public string Name { get; }
     public Point MapPosition { get; }
     public string RoomId { get; }
@@ -432,32 +428,54 @@ public class Room
         .Where(door => door.IsBombable)
         .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
 
-    internal void TryPushPuzzleBlock(Vector2 movement)
+    internal void TryPushBlock(Vector2 movement)
     {
+        if (movement == Vector2.Zero)
+            return;
+
+        // Only allow movement in one direction at a time.
+        if (movement.X != 0 && movement.Y != 0)
+            return;
+
         Rectangle attempted = _player.Bounds;
+
         attempted.Offset(
             (int)Math.Ceiling(Math.Abs(movement.X)) * Math.Sign(movement.X),
             (int)Math.Ceiling(Math.Abs(movement.Y)) * Math.Sign(movement.Y));
 
-        Block? block = _puzzleBlocks.Find(block => block.Bounds.Intersects(attempted));
+        Block? block = _blocks.Find(block =>
+            block.IsMovable &&
+            block.IsActive &&
+            block.Bounds.Intersects(attempted));
+
         if (block == null)
             return;
 
         Rectangle destination = block.Bounds;
+
         Point offset = new(
             Math.Sign(movement.X) * BlockPuzzle.TileSize,
             Math.Sign(movement.Y) * BlockPuzzle.TileSize);
+
         destination.Offset(offset);
 
-        if (!BlockPuzzle.Interior.Contains(destination) ||
-            _blocks.Any(other => other != block && other.IsSolid &&
-                other.Bounds.Intersects(destination)) ||
-            _enemies.OfType<ICollidable>().Any(enemy =>
-                enemy.IsCollisionEnabled && enemy.Bounds.Intersects(destination)) ||
-            _items.Any(item => item.Bounds.Intersects(destination)))
-        {
+        if (!BlockPuzzle.Interior.Contains(destination))
             return;
-        }
+
+        if (_blocks.Any(other =>
+            other != block &&
+            other.IsActive &&
+            other.IsSolid &&
+            other.Bounds.Intersects(destination)))
+            return;
+
+        if (_enemies.OfType<ICollidable>().Any(enemy =>
+            enemy.IsCollisionEnabled &&
+            enemy.Bounds.Intersects(destination)))
+            return;
+
+        if (_items.Any(item => item.Bounds.Intersects(destination)))
+            return;
 
         block.Position += offset.ToVector2();
     }

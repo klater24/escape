@@ -94,7 +94,7 @@ public class LevelManager : IGameResettable
         DungeonMap.MarkExplored(roomId);
 
         CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _doorsAtlas, _player, _inventory, _addRupees, roomId, _collectedItems, _audio, _solvedPuzzleDoors);
-        _player.BeforeTopDownMove = data.BlockPuzzle == null ? null : CurrentRoom.TryPushPuzzleBlock;
+       _player.BeforeTopDownMove = CurrentRoom.IsSideScrolling? null: CurrentRoom.TryPushBlock;
         foreach (Door door in CurrentRoom.Doors)
         {
             string passage = PassageKey(roomId, door);
