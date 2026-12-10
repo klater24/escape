@@ -679,7 +679,7 @@ internal void TryPushBlock(Vector2 movement)
 
     if (_player.Bounds.Intersects(destination))
         return;
-    block.Position += offset.ToVector2();
+    block.StartMoving(offset.ToVector2());
 }
 
 
