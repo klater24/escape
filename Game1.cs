@@ -7,11 +7,11 @@ using escape.Levels;
 using escape.Enemies;
 using escape.Collisions;
 using escape.Items;
-using escape.Sprites;
 using escape.GameStates;
 using escape.UI;
 using escape.View;
 using escape.Sounds;
+using escape.Economy;
 
 namespace escape;
 
@@ -38,7 +38,7 @@ public class Game1 : Game
     public IInventoryScreen InventoryScreen { get; set; } = null!;
     private StateScreen _stateScreen = null!;
     private Texture2D _doorsAtlas;
-    public int Rupees { get; private set; } = 0;
+    public RupeeWallet Wallet { get; private set; } = null!;
     private SpriteFont _hudFont = null!;
     private HUD _hud = null!;
     private Texture2D _hudAtlas = null!;
@@ -47,21 +47,6 @@ public class Game1 : Game
     private RenderTarget2D _incomingScene = null!;
     private const int HudHeight = 168;
     private readonly RasterizerState _transitionRasterizer = new() { ScissorTestEnable = true };
-
-
-
-    public void AddRupees(int amount = 1)
-    {
-        if (amount > 0)
-            Rupees += amount;
-    }
-
-    public bool TrySpendRupees(int amount)
-    {
-        if (amount <= 0 || Rupees < amount) return false;
-        Rupees -= amount;
-        return true;
-    }
 
     public void ToggleMusicMute() => _audio.ToggleMusicMute();
     public Game1()
@@ -78,6 +63,8 @@ public class Game1 : Game
     protected override void Initialize()
     {
         Inventory = new Inventory();
+        Wallet = new RupeeWallet();
+        RegisterResettable(Wallet);
         RegisterResettable(Inventory);
         base.Initialize();
     }
@@ -111,7 +98,7 @@ public class Game1 : Game
 
         _hudAtlas = Content.Load<Texture2D>("Textures/UI/NES - The Legend of Zelda - Miscellaneous - HUD & Pause Screen");
         _hudFont = Content.Load<SpriteFont>("HUDFont");
-        _hud = new HUD(_player, Inventory, _hudFont, _itemAtlas, _hudAtlas);  
+        _hud = new HUD(_player, Inventory, _hudFont, _itemAtlas, _hudAtlas, Wallet);  
         InventoryScreen = new BasicInventoryScreen(Inventory, stateFont, _hudAtlas, _itemAtlas);      
 
         RegisterResettable(_player);
@@ -121,7 +108,7 @@ public class Game1 : Game
         RegisterResettable(_projectiles);
 
         _levelManager = new LevelManager(_blockAtlas, _doorsAtlas, Path.Combine(Content.RootDirectory, "Levels"),
-                                            Content, _itemAtlas, _player, _exteriorTexture, Inventory, AddRupees, _audio);
+                                            Content, _itemAtlas, _player, _exteriorTexture, Inventory, Wallet, _audio);
         ((BasicInventoryScreen)InventoryScreen).DungeonMap = _levelManager.DungeonMap;
         _hud.DungeonMap = _levelManager.DungeonMap;
         RegisterResettable(_levelManager);
@@ -218,11 +205,11 @@ public class Game1 : Game
             samplerState: SamplerState.PointClamp,
             transformMatrix: Matrix.CreateTranslation(0, 528, 0));
 
-            _hud.Draw(_spriteBatch, Rupees);
+            _hud.Draw(_spriteBatch);
         }
         else
         {
-            _hud.Draw(_spriteBatch, Rupees);
+            _hud.Draw(_spriteBatch);
             _stateScreen.Draw(_spriteBatch, GraphicsDevice.Viewport.Bounds, state);
         }
         _spriteBatch.End();
@@ -252,7 +239,7 @@ public class Game1 : Game
         if (transition.IsRoomTransition)
         {
             _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
-            _hud.Draw(_spriteBatch, Rupees);
+            _hud.Draw(_spriteBatch);
             _spriteBatch.End();
         }
     }
@@ -261,7 +248,6 @@ public class Game1 : Game
     public void Reset()
     {
         Transitions.Cancel();
-        Rupees = 0;
         _resetCoordinator.Reset();
         InventoryScreen.Reset();
         States.Reset();

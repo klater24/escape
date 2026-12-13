@@ -42,7 +42,7 @@ internal static class GameKeyboardBindings
 
         pressedCommands[Keys.E] = new DamageSelfCommand(player);
         var itemUse = new EquippedItemUse(
-            player, game.Inventory, projectiles, () => game.States.CanUpdateGameplay, game.TrySpendRupees);
+            player, game.Inventory, projectiles, () => game.States.CanUpdateGameplay, game.Wallet.TrySpend);
         pressedCommands[Keys.X] = new UseEquippedItemCommand(itemUse);
 
         pressedCommands[Keys.D1] = new UseItemCommand(ItemType.Bow, itemUse);

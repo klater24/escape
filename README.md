@@ -38,9 +38,14 @@ Click the game window to give it keyboard focus. Close the running game before r
 | 1 | Fire an arrow from the player's position and facing direction |
 | 2 | Place a bomb at the player's position |
 | 3 | Throw a boomerang in the player's facing direction |
-| T / Y | Previous / next block |
+| X | Use the currently equipped item |
 | R | Reset the scene and clear active projectiles |
 | Q | Quit |
+| Enter | Open or close the inventory |
+| Space | While in inventory, selects item |
+| F1, F2, F3 | Load Room1, Room2, Room3 |
+| P | Pause Game |
+| M | Toggle Music |
 
 Movement keys repeat while held. Other actions occur once per press. Use the number row for 1–3; keys 4–5 have no assigned action. The window title also lists controls, but it may be clipped by the window width.
 
@@ -132,6 +137,8 @@ The tile map uses symbols to determine which objects are created at each tile po
 |---|---|
 | `0` | Empty tile; no object is created at that position. |
 | `B` | Brick block. |
+| `N` | Metal Block |
+| `V` | Water Block |
 | `E` | Run enemy. |
 | `F` | Flying Demon enemy. |
 | `M` | Mana Seed enemy. |
@@ -141,6 +148,17 @@ The tile map uses symbols to determine which objects are created at each tile po
 | `W` | Watch item. |
 | `H` | Heart item. |
 | `P` | Potion item. |
+| `J` | Movable wood block registered as a puzzle block |
+| `S` | Movable wood block not registered as a puzzle block |
+| `I` | Puzzle clue |
+| `R` | Rupee |
+| `A` | Bomb |
+| `L` | Arrow |
+| `O` | Bow |
+| `G` | Boomerang |
+| `Q` | Map |
+| `U` | Compass |
+
 
 Each tile symbol represents a position in the room's tile grid. The room constructor translates the symbols into the corresponding game objects.
 
