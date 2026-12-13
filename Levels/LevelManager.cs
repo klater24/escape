@@ -4,6 +4,7 @@ using escape.Collisions;
 using Microsoft.Xna.Framework.Content;
 using escape.Interfaces;
 using escape.Sounds;
+using escape.Economy;
 
 namespace escape.Levels;
 
@@ -54,7 +55,7 @@ public class LevelManager : IGameResettable
     public Room CurrentRoom { get; private set; }
     public event Action? RoomChanged;
     public event Action<string>? RoomChanging;
-    private readonly Action<int> _addRupees;
+    private readonly RupeeWallet _wallet;
     public DungeonMap DungeonMap { get; }
 
     private void RefreshPlayerObstacles()
@@ -70,7 +71,7 @@ public class LevelManager : IGameResettable
     }
 
     public LevelManager(Texture2D blockAtlas, Texture2D doorsAtlas, string levelsDirectory, ContentManager content,
-                            Texture2D itemAtlas, Player player, Texture2D exteriorTexture, IInventory inventory, Action<int> addRupees, Audio audio)
+                            Texture2D itemAtlas, Player player, Texture2D exteriorTexture, IInventory inventory, RupeeWallet wallet, Audio audio)
     {
         _blockAtlas = blockAtlas;
         _doorsAtlas = doorsAtlas;
@@ -80,7 +81,7 @@ public class LevelManager : IGameResettable
         _player = player;
         _exteriorTexture = exteriorTexture;
         _inventory = inventory;
-        _addRupees = addRupees;
+        _wallet = wallet;
         _audio = audio;
         DungeonMap = new DungeonMap(_levelsDirectory);
 
@@ -93,7 +94,7 @@ public class LevelManager : IGameResettable
         RoomData data = RoomParser.Load(filePath);
         DungeonMap.MarkExplored(roomId);
 
-        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _doorsAtlas, _player, _inventory, _addRupees, roomId, _collectedItems, _audio, _solvedPuzzleDoors);
+        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _doorsAtlas, _player, _inventory, _wallet, roomId, _collectedItems, _audio, _solvedPuzzleDoors);
        _player.BeforeTopDownMove = CurrentRoom.IsSideScrolling? null: CurrentRoom.TryPushBlock;
         foreach (Door door in CurrentRoom.Doors)
         {

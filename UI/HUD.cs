@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using escape.Items;
 using escape.Levels;
+using escape.Economy;
 
 namespace escape.UI;
 
@@ -19,14 +20,16 @@ public class HUD
     Rectangle emptyHeart = new Rectangle(627, 117, 8, 8);
     Rectangle halfHeart  = new Rectangle(636, 117, 8, 8);
     Rectangle fullHeart  = new Rectangle(645, 117, 8, 8);
+    private readonly RupeeWallet _wallet;
 
-    public HUD(Player player, Inventory inventory, SpriteFont font, Texture2D itemAtlas, Texture2D hudAtlas)
+    public HUD(Player player, Inventory inventory, SpriteFont font, Texture2D itemAtlas, Texture2D hudAtlas, RupeeWallet wallet)
     {
         _player = player;
         _inventory = inventory;
         _font = font;
         _itemAtlas = itemAtlas;
         _hudAtlas = hudAtlas;
+        _wallet = wallet;
     }
 
     private void DrawHudText(SpriteBatch spriteBatch, string text, Vector2 position)
@@ -199,7 +202,7 @@ public class HUD
                 Color.White);
         }
     }
-    public void Draw(SpriteBatch spriteBatch, int rupees)
+    public void Draw(SpriteBatch spriteBatch)
     {
         // Draw HUD background
         spriteBatch.Draw(
@@ -219,7 +222,7 @@ public class HUD
 
         // Draw resource counts
         // Rupees
-        DrawHudText(spriteBatch, $"X{rupees}", new Vector2(288, 48));
+        DrawHudText(spriteBatch, $"X{_wallet.Balance}", new Vector2(288, 48));
 
         // Keys
         DrawHudText(spriteBatch,

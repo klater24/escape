@@ -7,6 +7,7 @@ using escape.Interfaces;
 using escape.Items;
 using escape.Collisions;
 using escape.Sounds;
+using escape.Economy;
 
 namespace escape.Levels;
 
@@ -41,7 +42,7 @@ public class Room
     private readonly List<Block> _floorTiles = new();
     private readonly IInventory _inventory;
     private readonly Player _player;
-    private readonly Action<int> _addRupees;
+    private readonly RupeeWallet _wallet;
     public string Id { get; }
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
@@ -57,7 +58,7 @@ public class Room
         Texture2D doorsAtlas,
         Player player,
         IInventory inventory,
-        Action<int> addRupees,
+        RupeeWallet wallet,
         string roomId,
         HashSet<string> collectedItems,
         Audio audio,
@@ -70,7 +71,7 @@ public class Room
         _doorsAtlas = doorsAtlas;
         _player = player;
         _inventory = inventory;
-        _addRupees = addRupees;
+        _wallet = wallet;
         _audio = audio;
         Id = data.Id;
         _collectedItems = collectedItems;
@@ -185,7 +186,7 @@ public class Room
                     break;
 
                 case Rupee:
-                    _addRupees(1);
+                    _wallet.Add();
                     _audio.PlaySound("ItemPickup");
                     break;
 
