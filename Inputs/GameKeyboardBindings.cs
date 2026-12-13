@@ -4,7 +4,6 @@ using escape.Levels;
 using escape.Projectiles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using escape.Economy;
 
 namespace escape.Inputs;
 
