@@ -1,4 +1,4 @@
-# Escape — Sprint 3 Design
+# Escape Design
 
 This document describes the current implementation, its relationship to the team's sprint responsibilities, and remaining limitations. It does not claim that every planned behavior has been tested.
 
@@ -9,11 +9,11 @@ This document describes the current implementation, its relationship to the team
 `RoomData.RoomType` is read from JSON and exposed as `Room.IsSideScrolling`
 `LevelManager` selects the player's movement mode on every room load and clears
 vertical speed before the arrival position is applied
-`Player` keeps its existing combat and animation code and delegates side-view
+`Player` delegates side-view
 walking, gravity, and grounded jumping to `SideScrollingMovement`
 The movement helper works against the same collider interface as normal movement
 and uses small time steps so long frames cannot skip platforms
-Solid `B` tiles block the player's feet, head, and sides
+Solid `B` tiles block the player's feet, head, and sides. In Room4 they form a staircase with one-tile rises, a rupee on the middle landing, and a key on the top landing.
 Side-view rooms leave empty tiles as air instead of generating the usual floor tiles
 
 Room4 connects to Room3 through reciprocal JSON door definitions so the existing
@@ -32,8 +32,6 @@ Reset and every room load clear queued movement and vertical speed
 
 Subsystem owners implement their own state restoration. Person 5 connects those systems to the shared reset flow. Player item use and boss firing are shared integration points with person 4.
 
-This milestone demonstrates objects independently. Collision, collection effects, inventory, and reactions to other objects are outside the supplied sprint scope. `IPlayer` was optional in the ownership plan and is not implemented.
-
 ## Overall structure
 
 `Game1` loads shared assets, constructs the player and projectile systems, connects commands/events, and delegates room work to `LevelManager`. The active `Room` owns its blocks plus enemy and item selection managers. Update advances behavior and timers; draw displays the resulting state.
@@ -43,7 +41,7 @@ KeyboardController -> ICommand -> Player / manager / Game1
 Game1 -> Player, LevelManager -> active Room -> blocks, EnemyManager, ItemManager
 Game1 -> ProjectileManager
 Gameplay object -> sprite -> SpriteBatch
-R -> ResetCommand -> Game1.Reset -> GameResetCoordinator -> Player, LevelManager, ProjectileManager
+R -> ActionCommand -> Game1.Reset -> GameResetCoordinator -> Player, LevelManager, ProjectileManager
 ```
 
 Room managers update and draw every block, enemy, and item placed in the active room. The projectile manager updates and draws every active shot. Enemies and items continue updating together; there is no selection cycling.
@@ -54,7 +52,7 @@ Room managers update and draw every block, enemy, and item placed in the active 
 
 `StaticSprite` draws one source rectangle. `AnimatedSprite` advances through rectangles using elapsed time and a frame duration. Its loop catches up when an update spans multiple frames, and frame selection wraps. Both support scaling and sprite effects; the player uses horizontal flipping for left-facing artwork. `PointClamp` keeps pixel art sharp.
 
-`SpriteFactory` creates shared sprites, maps block names to atlas cells, and configures enemy sheets. `ManaSeedSprite` draws synchronized body, outfit, and hair layers for the Forester and chooses standing/walking rows from movement. Player frame definitions remain inside Player; moving them to a factory would improve separation of artwork setup from behavior.
+`SpriteFactory` creates shared sprites, maps block names to atlas cells, and configures enemy sheets. `ManaSeedSprite` draws synchronized body, outfit, and hair layers for the Forester and chooses standing/walking rows from movement. `PlayerSprites` defines Link’s frames and handles animation, facing, positioning, and drawing. It creates the body sprites through `SpriteFactory` at 3× scale. The body and sword use separate rows in `LinkOrganized.png` and share the body animation’s frame index. The content pipeline keys out the gray background for both layers.
 
 Register textures in `Content/Content.mgcb`. MonoGame compiles them to XNB assets, loaded with extensionless names:
 
@@ -68,22 +66,16 @@ Use explicit source rectangles matching the asset. Frame dimensions need not be 
 
 ## Player states
 
-Player owns position, initial position, facing, and an enum state: Idle, Walking, Attacking, or Damaged. This is a state machine implemented with conditionals, not separate State-pattern classes.
+`Player` owns health, position, facing, and movement. `PlayerStateMachine` owns Idle, Walking, Attacking, and Damaged transitions and their timers.
 
-- Move changes position/facing and synchronizes the contained sprites. Movement is blocked while attacking or damaged.
-- The controller calls StopMoving when movement keys are released, returning Walking to Idle.
-- Attack starts a 0.48-second timer and selects a directional attack animation.
-- Damage starts a 0.96-second timer and displays damage frames.
-- Attack and damage normally return to Idle when their timers finish.
-- Reset restores position, facing Down, and Idle, but does not yet rewind every animation or clear all timers/effects.
-
-Known transition gaps: Attack can interrupt Damaged; Damage can interrupt Attacking; item use bypasses these state restrictions. Starting an animation does not explicitly restart its frame index. Movement uses one pixel per command, and overlapping inputs can double movement or allow diagonals. These are remaining implementation issues, not completed guarantees.
+- Attacking or taking damage blocks new movement, jumps, and sword attacks. Side-view gravity continues.
+- Releasing all movement keys executes a stop command and returns Walking to Idle.
+- Attack restarts the directional animation and lasts 0.48 seconds. The sword hitbox is active from 0.12 seconds up to 0.36 seconds.
+- Damage cancels an attack, restarts the damage animation, and starts a five-second damage cooldown. The animation normally ends after 0.72 seconds.
 
 ## Input and commands
 
-`KeyboardController.Initialize()` builds held-key and pressed-key command dictionaries. `Game1` constructs the controller and invokes initialization; it does not register each binding itself. Movement commands execute while held. Other commands execute on a transition from released to pressed.
-
-Bindings are listed in README: WASD/arrows, Z/N attack, E damage, 1 arrow, 2 bomb, 3 boomerang, T/Y blocks, R reset, and Q quit. There are no enemy or item cycling bindings, and there are no bindings for 4–5.
+`GameKeyboardBindings` connects the game's controls to commands. `KeyboardController` dispatches `ICommand` instances from the current key state. Movement commands execute while held. Jump executes on a press before held movement, and a stop command runs when no movement key is held. See the controls table in [README.md](README.md#controls).
 
 `UseItemCommand` reads the player's current position and facing, then calls a spawn method on ProjectileManager. It does not require the player to construct textures or sprites. Projectiles currently spawn at the player's top-left position; there is no separate item-use state or animation.
 
@@ -111,22 +103,13 @@ artwork at scale 3. Sword artwork does not enlarge this body hitbox. Player.Posi
 allows collision responses and room loading to change position while
 synchronizing all contained sprites. Existing getPosit() callers remain supported.
 
-Detection requires positive overlap on both axes; touching edges are permitted.
-A general collision manager and current-room integration are still pending.
-Only current-room objects should be registered once rooms exist;
-the overlapping Sprint 2 demonstration blocks are not a room layout.
-
-AABBCollisionDetector.IsColliding checks enabled objects for positive overlap on both axes. Self-collision and non-positive hitbox dimensions return false. Touching edges do not count as overlap. Solidity and collision responses are handled separately. TestCollision.RunAll provides manual checks for detection behavior.
+`AABBCollisionDetector.IsColliding` checks enabled objects for positive overlap on both axes. Self-collision and non-positive hitbox dimensions return false. Touching edges do not count as overlap. `LevelManager` supplies solid obstacles from the active room.
 
 ### Environmental movement
 
-`Player.Move` uses `EnvironmentCollisionResolver` to stop at solid tiles. Movement
-is split into steps of at most one pixel, with X and Y resolved separately so the
-player can slide along walls. `IMoveCollider.Position` keeps the sprites in sync.
+Each held top-down direction contributes 90 pixels per second to Link's velocity. `Player.Update` multiplies the combined velocity by elapsed seconds and passes the displacement to `EnvironmentCollisionResolver`. A single direction covers 1.5 pixels at 60 updates per second. Opposite directions cancel, perpendicular directions combine, and two keys for the same direction add their movement.
 
-For now, Game1 checks only the selected demo block: brick blocks movement and the
-other tiles allow it. This still needs to be connected to the current room's tiles.
-The resolver does not handle starting inside a solid tile.
+The resolver checks solid obstacles in the active room in steps of at most one pixel per axis, allowing Link to slide along walls. Changes to `Player.Position` keep his sprites in sync.
 
 Manual checks passed by Katelynn on October 14, 2026 (working tree based on
 `bf0060d`): brick blocks all four sides, sliding works, the player can move away,
@@ -185,17 +168,7 @@ Spawn methods use the factory and add the result to the active collection. Updat
 
 ## Reset integration
 
-GameResetCoordinator registers the player, level manager, and projectile manager. The level manager resets the active room, whose block, enemy, and item managers restore their own objects and selection indexes. The projectile manager clears active shots.
-
-| System | Current result of R |
-| --- | --- |
-| Blocks | Initial positions/active state; first block selected |
-| Player | Initial position, facing, and Idle; animation/timer restoration remains incomplete |
-| Enemies | Initial positions, animation and behavior state; Enemy A selected; boss firing timer cleared |
-| Items | Initial positions, bobbing/animation state; Book selected |
-| Projectiles | All active shots removed; no demo projectiles created |
-
-The scene starts with no projectiles. New shots require player input or the selected boss's firing event. Clearing the collection on reset handles shots that have already expired as well as currently active ones; it does not require replaying their individual Reset methods. The player reset gap means full initial-state equivalence is not yet guaranteed.
+`GameResetCoordinator` restores registered systems, including player health and state, inventory, and projectiles. `LevelManager` clears dungeon exploration and loads Room 1. `RoomCombat` reconnects boss firing and refreshes projectile obstacles on room changes.
 
 ## Verification checklist
 
@@ -204,19 +177,22 @@ The development build was verified with zero errors/warnings during the document
 | Check | Expected result / known issue to observe | Status |
 | --- | --- | --- |
 | Fresh release ZIP | Extract separately, restore tools, build and run with all textures present | Pending |
-| Startup | Player and selected block/enemy/item visible; no automatic projectiles | Pending |
+| Startup | Room 1 loads at its configured spawn with no active projectiles | Pending |
 | Player movement | WASD/arrows work; release returns to idle; facing changes | Pending |
-| Combined keys | W+Up must not double speed; perpendicular keys must follow the agreed cardinal rule | Known code issue; retest after fix |
-| Attack | Z/N starts and completes a directional attack; repeat and interrupt to check frame restart | Pending; restart limitation known |
-| Damage | E shows feedback and normally returns to idle after 0.96 seconds; test Z/N and item use during damage | Pending; interruption limitation known |
-| Blocks | Cycle all ten, wrap both directions, hold T/Y without repeated cycling; no movement | Pending |
+| Combined keys | W+D moves diagonally, A+D cancels, and W+Up adds both inputs | Pending |
+| Time-based movement | One held direction covers about 90 pixels in one second on open ground at different game update rates | Pending |
+| Attack | Z/N starts a directional attack with a transparent sword layer. Repeat in all four directions | Pending |
+| Damage | E shows feedback and normally returns to idle after 0.72 seconds. Z/N cannot interrupt it | Pending |
+| Blocks | Verify solid tiles stop Link and he can slide along a wall | Pending |
+| Bombable door | Approach Room 1's patterned right door, check the hint, then verify an explosion opens the passage and clears the hint | Pending |
+| Side-view stairs | Jump to the rupee and key in Room 4, then return through the left door | Pending |
 | Enemies | Confirm all placed enemies move and animate together, and combat affects each damageable enemy | Pending |
 | Boss | While selected, fires every two seconds; independent shots expire; reset clears timer/shots | Pending |
 | Items | Confirm all placed pickups appear and update together; reset restores their positions and animations | Pending |
 | Player shots | After waiting ten seconds, press 1–3 in each facing direction; each starts a fresh lifecycle | Pending; arrow orientation limitation known |
 | Multiple shots | Shots have independent positions and timers, and expire without affecting each other | Pending |
 | Bomb/boomerang | Fuse/explosion timing works; boomerang returns to launch point | Pending |
-| Full reset | Test during attack, damage, explosion, and return; clear shots and restore all selections | Pending; player reset limitation known |
+| Full reset | Verify Room 1 loads with full health and no active shots | Pending |
 | Quit | Q exits the game | Pending |
 
 ## Team workflow and submission
@@ -263,7 +239,7 @@ When the player touches a door, the manager uses the door's destination room and
 DoorStateMachine is the source of truth for a door's state. The supported states are:
 - Open: the passage can be traversed.
 - Locked: traversal requires a key; a successful unlock consumes one key.
-- Bombable: the passage is blocked until a bomb opens it.
+- Bombable: the patterned door atlas tile covers the passage until a bomb opens it. “Try a bomb” appears when Link approaches and disappears after the blast opens the passage.
 - PuzzleLocked: the passage remains blocked until its associated block puzzle is solved.
 - Bombed: the bombable passage has been opened.
 The state machine owns the rules for traversal, unlocking, and bombing. Door exposes the relevant state checks and delegates state changes to the state machine. LevelManager records passage changes so that opened passages remain open when rooms are revisited.
