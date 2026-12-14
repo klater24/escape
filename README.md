@@ -61,11 +61,19 @@ Normal four-direction movement returns when you leave, and room changes use the 
 ## Player movement and combat
 
 - Link starts at the spawn defined in Room 1. In top-down rooms, a single held direction moves at 90 pixels per second. Perpendicular inputs combine, opposite inputs cancel, and holding both keys for the same direction adds their movement.
-- Z or N swings the sword. Link and the sword animate together using transparent artwork from `LinkOrganized.png`. The attack lasts 0.48 seconds.
+- Z or N swings the sword. Link and the sword animate together using transparent artwork from `LinkOrganized.png`. The attack lasts 0.48 seconds. The sword can hit each enemy once per swing, from 0.12 seconds up to 0.36 seconds.
 - Taking damage normally plays a 0.72-second animation and starts a five-second damage cooldown. At zero health, movement, attacks, item use, and room shortcuts are disabled until restart.
 - The number keys use the bow, bomb, or boomerang through the same ownership and resource checks as equipped-item use with X.
 - A patterned doorway with a “Try a bomb” hint can be opened by a nearby explosion. The hint disappears once it opens.
-- R starts a fresh run in Room 1 with full health and no active projectiles.
+- The Sorcerer requests a shot toward Link every two seconds while active. Changing rooms clears active projectiles.
+- `ProjectileFactory` creates shots. `ProjectileManager` handles updates, collisions, and removal.
+- R starts a fresh run in Room 1 with full health and ten bombs. It clears equipment, shots, collected items, door changes, puzzle progress, and map exploration.
+
+## Known limitations
+
+- `ProjectileManager` advances projectiles twice per simulation step, shortening travel times and bomb timers.
+- Link can use items during sword attacks and damage reactions.
+- The boomerang returns to its launch point even if Link moves.
 
 ## Validation and submission
 

@@ -32,14 +32,16 @@ Reset and every room load clear queued movement and vertical speed
 
 Subsystem owners implement their own state restoration. Person 5 connects those systems to the shared reset flow. Player item use and boss firing are shared integration points with person 4.
 
+The ownership table records the earlier sprint assignments. Current gameplay includes collision, pickup collection, inventory, and room interactions. `IPlayer` was optional in the ownership plan and is not implemented.
+
 ## Overall structure
 
-`Game1` loads shared assets, constructs the player and projectile systems, connects commands/events, and delegates room work to `LevelManager`. The active `Room` owns its blocks plus enemy and item selection managers. Update advances behavior and timers; draw displays the resulting state.
+`Game1` loads shared assets, constructs the player and projectile systems, connects commands/events, and delegates room work to `LevelManager`. The active `Room` owns its blocks, enemies, and items. Update advances behavior and timers; draw displays the resulting state.
 
 ```text
 KeyboardController -> ICommand -> Player / manager / Game1
 Game1 -> Player, LevelManager -> active Room -> blocks, EnemyManager, ItemManager
-Game1 -> ProjectileManager
+Game1 -> RoomCombat -> ProjectileManager
 Gameplay object -> sprite -> SpriteBatch
 R -> ActionCommand -> Game1.Reset -> GameResetCoordinator -> Player, LevelManager, ProjectileManager
 ```
@@ -64,20 +66,24 @@ ContentManager caches and owns these textures. Sprites and projectile factories 
 
 Use explicit source rectangles matching the asset. Frame dimensions need not be identical, but differently sized frames need a consistent visual anchor. Keep premultiplied alpha enabled; the content configuration applies color-key transparency where required. General sprite construction still needs defensive validation of frame arrays and durations.
 
-## Player states
+## Player states and movement
 
 `Player` owns health, position, facing, and movement. `PlayerStateMachine` owns Idle, Walking, Attacking, and Damaged transitions and their timers.
 
 - Attacking or taking damage blocks new movement, jumps, and sword attacks. Side-view gravity continues.
 - Releasing all movement keys executes a stop command and returns Walking to Idle.
 - Attack restarts the directional animation and lasts 0.48 seconds. The sword hitbox is active from 0.12 seconds up to 0.36 seconds.
-- Damage cancels an attack, restarts the damage animation, and starts a five-second damage cooldown. The animation normally ends after 0.72 seconds.
+- Damage removes half a heart, cancels an attack, restarts the damage animation, and starts a five-second damage cooldown. The animation normally ends after 0.72 seconds.
+
+In side-view rooms, `SideScrollingMovement` handles horizontal movement, gravity, and grounded jumps. Link keeps the same health, combat, and inventory systems. Keeping animation in `PlayerSprites` lets us change frames without changing movement or health rules.
 
 ## Input and commands
 
 `GameKeyboardBindings` connects the game's controls to commands. `KeyboardController` dispatches `ICommand` instances from the current key state. Movement commands execute while held. Jump executes on a press before held movement, and a stop command runs when no movement key is held. See the controls table in [README.md](README.md#controls).
 
-`UseItemCommand` reads the player's current position and facing, then calls a spawn method on ProjectileManager. It does not require the player to construct textures or sprites. Projectiles currently spawn at the player's top-left position; there is no separate item-use state or animation.
+The Command pattern keeps keyboard handling separate from player actions. Gameplay commands are blocked during pause, inventory, transitions, and end screens.
+
+UseEquippedItemCommand uses the selected inventory item. Number keys 1-3 use the same EquippedItemUse rules without changing selection. Bow use requires bow and arrow ownership and one rupee; bombs consume one unit; boomerangs remain owned. Item use checks gameplay state and defeat, but does not block use during a sword attack or damage reaction.
 
 ## Blocks
 
@@ -125,9 +131,11 @@ All four implement `IEnemy`, including update, draw, position, and reset. They r
 | A — Knight | Random movement in four cardinal directions |
 | B — Flying Demon | Eight-direction random movement with varying speed |
 | C — Forester | Alternates walking and pausing, with directional layered animation |
-| Boss — Sorcerer | Random cardinal movement around the room and a firing request every two seconds while selected |
+| Boss — Sorcerer | Random cardinal movement around the room and a firing request every two seconds while active |
 
-EnemyManager updates, draws, and resets every enemy placed in the active room. Combat checks every damageable enemy in that room. Boss raises `FireRequested` with a spawn position. Game1 handles the event through `ProjectileManager.SpawnBossProjectile`, currently using a rightward direction. The boss firing timer continues while its room is active; already spawned shots continue after room changes. Boss reset clears the firing timer. Random enemies reset their behavior state but do not reseed their random generators for an identical replay.
+EnemyManager updates, draws, and resets every enemy in the active room. Boss raises FireRequested with a spawn position. RoomCombat subscribes to that event and requests a projectile aimed toward Link. Game1 connects RoomCombat to room changes. Changing rooms clears shots and reconnects boss events; defeated bosses stop firing.
+
+This event-based Observer approach keeps projectile management out of Boss. The boss announces a firing request without storing or drawing the resulting projectile. Reset clears its firing timer; random enemies reset behavior without reseeding their random generators.
 
 ## Items
 
@@ -164,15 +172,26 @@ projectileManager.SpawnBoomerang(position, direction);
 projectileManager.SpawnBossProjectile(position, direction);
 ```
 
-Spawn methods use the factory and add the result to the active collection. Updates use time since creation, never total time since game startup. The manager removes inactive shots after iteration. Arrow artwork does not yet rotate with travel direction. Boomerang returns to the launch point rather than tracking a moving player. Collision and damage effects are not implemented.
+Spawn methods use ProjectileFactory and add the result to the active collection. The Factory pattern centralizes sprite and constructor setup so callers do not repeat it. ProjectileManager manages the active collection, while each projectile class defines its movement and lifetime.
+
+Arrow artwork rotates with travel direction. Boomerang returns to its launch point rather than following Link. Projectile combat checks current-room targets, tracks hits, and checks solid walls. Bomb damage is active only during the explosion, and wall occlusion prevents damage through solid barriers.
+
+Known issue: ProjectileManager currently advances each projectile twice per simulation step. The lifecycle values above are the class settings; observed movement and timers run faster. Explosion sound and bomb-wall notification also use separate transition checks.
 
 ## Reset integration
 
 `GameResetCoordinator` restores registered systems, including player health and state, inventory, and projectiles. `LevelManager` clears dungeon exploration and loads Room 1. `RoomCombat` reconnects boss firing and refreshes projectile obstacles on room changes.
+Reset restores the ten starting bombs and clears equipment, collected items, unlocked passages, and puzzle progress.
+
+## Sword combat
+
+SwordHitbox follows Link's facing direction and only deals damage during the active sword window. It records targets hit during the swing so each enemy takes damage at most once per swing. A new attack clears that record.
+
+CombatCollisionHandler checks player contact and sword hits against damageable enemies. EnemyCombatState shares enemy health, damage feedback, defeat, and reset behavior. RoomCombat connects these checks to the active room and delegates projectile damage to ProjectileManager.
 
 ## Verification checklist
 
-The development build was verified with zero errors/warnings during the documentation review. The following are manual acceptance checks to perform and record, not claims of completed tests. For each, record date, tester, commit, observed result, and any issue number. No gameplay passes are recorded here.
+The following are manual acceptance checks to perform and record, not claims of completed tests. For each, record date, tester, commit, observed result, and any issue number. No gameplay passes are recorded here.
 
 | Check | Expected result / known issue to observe | Status |
 | --- | --- | --- |
@@ -187,12 +206,12 @@ The development build was verified with zero errors/warnings during the document
 | Bombable door | Approach Room 1's patterned right door, check the hint, then verify an explosion opens the passage and clears the hint | Pending |
 | Side-view stairs | Jump to the rupee and key in Room 4, then return through the left door | Pending |
 | Enemies | Confirm all placed enemies move and animate together, and combat affects each damageable enemy | Pending |
-| Boss | While selected, fires every two seconds; independent shots expire; reset clears timer/shots | Pending |
+| Boss | While active, fires every two seconds; independent shots expire; reset clears timer/shots | Pending |
 | Items | Confirm all placed pickups appear and update together; reset restores their positions and animations | Pending |
 | Player shots | After waiting ten seconds, press 1–3 in each facing direction; each starts a fresh lifecycle | Pending; arrow orientation limitation known |
 | Multiple shots | Shots have independent positions and timers, and expire without affecting each other | Pending |
 | Bomb/boomerang | Fuse/explosion timing works; boomerang returns to launch point | Pending |
-| Full reset | Verify Room 1 loads with full health and no active shots | Pending |
+| Full reset | Reset during an attack, damage reaction, bomb explosion, or boomerang return. Verify Room 1 loads with full health and no active shots | Pending |
 | Quit | Q exits the game | Pending |
 
 ## Team workflow and submission
