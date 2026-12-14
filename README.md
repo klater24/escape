@@ -60,28 +60,28 @@ Normal four-direction movement returns when you leave, and room changes use the 
 
 ## What to demonstrate
 
-- **Player:** starts at (100, 100), moves, faces left/right/up/down, and displays idle, walking, attack, and damaged states. Attack lasts 0.48 seconds; damage normally lasts 0.96 seconds.
+- **Player:** spawns at the room's JSON position. PlayerStateMachine controls idle, walking, attacking, and damaged states; PlayerSprites handles animation. Top-down movement uses elapsed time. Attacks last 0.48 seconds, with damage active from 0.12 to 0.36 seconds; damage reactions last 0.72 seconds.
 - **Enemies:** All enemies placed in the active room are shown, move, and animate together. The Knight moves in random cardinal directions, the Flying Demon moves in eight directions with varying speed, the Forester alternates between walking and pausing, and the Sorcerer moves in random cardinal directions.
-- **Boss:** The Sorcerer requests a rightward projectile every two seconds while in the active room. Its projectiles continue after leaving the room until they expire or are reset.
+- **Boss:** the Sorcerer raises a firing event every two seconds while active. RoomCombat requests shots aimed toward Link. Changing rooms clears existing projectiles.
 - **Pickups:** All pickups placed in the active room are shown and updated together. Book, Key, Watch, Heart, and Potion bob six pixels around their starting positions on a two-second cycle. Heart and Potion also change image frames.
 - **Blocks:** grass, dirt, stone, brick, water, wood, sand, ice, metal, and platform. Only the selected block is shown; blocks remain stationary. All three selectors wrap at either end.
-- **Projectiles:** the scene starts empty. Create shots with 1–3; boss shots are created by the selected boss. Arrow moves for two seconds and expires after three. Bomb has a two-second fuse and a one-second explosion display. Each run starts with 10 bombs, the inventory maximum. Pressing 2 or using an equipped bomb with X spends one bomb; neither control works when bombs reach zero. The HUD and inventory show the remaining count. Reset restores the starting supply. Boomerang travels outward for three seconds and returns to its launch point over three seconds. Boss shots expire after six seconds or when they leave the right edge.
-- **Reset:** R restores room objects to their initial state, restores the player's position/facing/state, and clears every active projectile. If the player was defeated, R revives them at their death position. It does not create demo shots.
+- **Projectiles:** keys 1-3 use owned arrows, bombs, and boomerangs with inventory/resource checks; X uses equipped items. ProjectileFactory creates shots and ProjectileManager manages their updates, collisions, and removal. Bombs have a configured two-second fuse and one-second explosion; the double-update issue below currently shortens their timing. Boomerangs return to their launch point.
+- **Reset:** R starts a fresh run in Room1, restores player health and starting bombs, clears shots and equipment, and resets pickups, doors, puzzle progress, and map exploration.
 - **Defeated player:** F1-F3 and door transitions do not leave the player’s death room. Press R to reset the scene and revive the player.
 
-The sprint does not require pickup collection, inventory effects, projectile collisions, or enemies reacting to the player/environment. These are not implemented.
+Sword and projectile damage, pickup collection, inventory use, and environmental collision are implemented.
 
 ## Known limitations
 
-- Player reset does not yet rewind all sprite frames, sprite effects, and attack/damage timers.
-- Repeated or interrupted attacks/damage do not explicitly restart their animation frames. Attack can interrupt damage, and item use is not blocked during either state.
-- Holding equivalent movement keys together (such as W and Up) doubles movement commands; simultaneous directions can produce diagonal movement. Player movement is per command rather than scaled by elapsed time.
-- Arrow artwork does not rotate to match travel direction. Variable-size player attack frames may need alignment adjustments; visual verification remains pending.
+- ProjectileManager advances projectiles twice per simulation step, speeding up movement and lifetimes. Explosion audio and bomb-wall events use separate checks.
+- Item use is blocked outside gameplay and after defeat, but is allowed during sword attacks and damage reactions.
+- Movement uses elapsed time. Simultaneous directions can produce diagonal movement.
+- Arrow artwork follows its travel direction. Visual alignment should still be checked during gameplay.
 - The bomb uses a static fuse image followed by a static explosion image. The boomerang returns to its launch point, not to a moving player.
 
 ## Validation and submission
 
-A development build was verified with zero warnings and errors during the documentation review. This does not certify all visual behaviors or a clean-machine setup. Record actual gameplay results using the checklist in [DESIGN.md](DESIGN.md); do not treat planned checks as passed tests.
+The latest build check completed with zero errors and nine warnings. This does not certify all visual behaviors or a clean-machine setup. Record actual gameplay results using the checklist in [DESIGN.md](DESIGN.md); do not treat planned checks as passed tests.
 
 For the sprint submission, merge the intended work into `main`/`master`, create the GitHub release from that branch, and test the downloaded source ZIP separately before uploading it to Carmen. Each member submits their own peer review, including self-review. Coordinate the grader meeting or permitted task-board evidence separately; these tasks are not verified by this repository.
 
