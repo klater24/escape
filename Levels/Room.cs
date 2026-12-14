@@ -431,14 +431,7 @@ public class Room
         .Where(door => door.IsBombable)
         .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
 
-    internal void TryPushBlock(Vector2 movement)
-    {
-        if (movement == Vector2.Zero)
-            return;
-
-        // Only allow movement in one direction at a time.
-        if (movement.X != 0 && movement.Y != 0)
-            return;
+  
 
     
 internal void TryPushBlock(Vector2 movement)
@@ -469,8 +462,6 @@ internal void TryPushBlock(Vector2 movement)
         block.IsActive &&
         block.Bounds.Intersects(attemptedPlayerBounds)
     );
-
-        destination.Offset(offset);
 
     Rectangle destination = block.Bounds;
     destination.Offset(offset);
