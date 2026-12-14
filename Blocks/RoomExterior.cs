@@ -8,7 +8,7 @@ namespace escape.Levels;
         Wall,
         Door,
         Locked,
-        Puzzle,
+        Pattern,
         BlownOpen
     }
     public enum DoorDirection

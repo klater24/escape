@@ -47,6 +47,7 @@ public class Room
     private readonly HashSet<string> _collectedItems;
     private readonly Dictionary<IItem, string> _itemKeys = new();
     private readonly Texture2D _doorsAtlas;
+    private readonly SpriteFont? _bombHintFont;
     private readonly RoomTileFactory _tileFactory;
 
     public Room(
@@ -81,6 +82,8 @@ public class Room
 
         CreateExteriorWalls();
         CreateDoors();
+        if (_doors.Any(door => door.IsBombable))
+            _bombHintFont = content.Load<SpriteFont>("Fonts/StateFont");
 
         // Side rooms leave empty tiles as air and use solid tiles as platforms.
         if (!IsSideScrolling)
@@ -420,8 +423,7 @@ public class Room
         {
             DoorState.Open => DoorAppearance.Door,
             DoorState.Locked => DoorAppearance.Locked,
-            DoorState.PuzzleLocked => DoorAppearance.Puzzle,
-            DoorState.Bombable => DoorAppearance.Wall,
+            DoorState.PuzzleLocked or DoorState.Bombable => DoorAppearance.Pattern,
             DoorState.Bombed => DoorAppearance.BlownOpen,
             _ => DoorAppearance.Wall
         };
@@ -431,37 +433,39 @@ public class Room
         .Where(door => door.IsBombable)
         .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
 
-    internal void TryPushBlock(Vector2 movement)
-    {
-        if (movement == Vector2.Zero)
-            return;
+  
 
-        // Only allow movement in one direction at a time.
-        if (movement.X != 0 && movement.Y != 0)
-            return;
-
+    
+internal void TryPushBlock(Vector2 movement)
+{
+    if (movement == Vector2.Zero)
+        return;
         Rectangle attempted = _player.Bounds;
 
         attempted.Offset(
             (int)Math.Ceiling(Math.Abs(movement.X)) * Math.Sign(movement.X),
             (int)Math.Ceiling(Math.Abs(movement.Y)) * Math.Sign(movement.Y));
 
-        Block? block = _blocks.Find(block =>
-            block.IsMovable &&
-            block.IsActive &&
-            block.Bounds.Intersects(attempted));
+    Point offset = new Point(
+        Math.Sign(movement.X) * BlockPuzzle.TileSize,
+        Math.Sign(movement.Y) * BlockPuzzle.TileSize
+    );
 
-        if (block == null)
-            return;
 
-        Rectangle destination = block.Bounds;
+    Rectangle attemptedPlayerBounds = _player.Bounds;
 
-        Point offset = new(
-            Math.Sign(movement.X) * BlockPuzzle.TileSize,
-            Math.Sign(movement.Y) * BlockPuzzle.TileSize);
+    attemptedPlayerBounds.Offset(
+        Math.Sign(movement.X),
+        Math.Sign(movement.Y)
+    );
 
-        destination.Offset(offset);
+    Block? block = _blocks.FirstOrDefault(block =>block.IsMovable && block.IsActive &&block.Bounds.Intersects(attemptedPlayerBounds));
 
+if (block == null)
+    return;
+
+Rectangle destination = block.Bounds;
+    destination.Offset(offset);
         if (!BlockPuzzle.Interior.Contains(destination))
             return;
 
@@ -480,8 +484,26 @@ public class Room
         if (_items.Any(item => item.Bounds.Intersects(destination)))
             return;
 
-        block.Position += offset.ToVector2();
-    }
+    if (_exteriorWalls.Any(wall =>wall.Bounds.Intersects(destination)))
+      return;
+
+    if (_doors.Any(door =>!door.CanTraverse(_inventory) &&door.Bounds.Intersects(destination)))
+        return;
+
+    if (_blocks.Any(other =>other != block &&other.IsActive &&other.IsSolid &&other.Bounds.Intersects(destination)))
+        return;
+
+    if (_enemies.OfType<ICollidable>().Any(enemy =>enemy.IsCollisionEnabled &&enemy.Bounds.Intersects(destination)))
+        return;
+
+    if (_items.Any(item =>item.Bounds.Intersects(destination)))
+        return;
+
+    if (_player.Bounds.Intersects(destination))
+        return;
+    block.StartMoving(offset.ToVector2());
+}
+
 
     public void Update(GameTime gameTime)
     {
@@ -513,6 +535,40 @@ public class Room
         _enemyManager.Draw(spriteBatch);
         _itemManager.Draw(spriteBatch);
         _puzzle?.Draw(spriteBatch);
+        DrawBombHint(spriteBatch);
+    }
+
+    private void DrawBombHint(SpriteBatch spriteBatch)
+    {
+        if (_bombHintFont is not { } font)
+            return;
+
+        const string hint = "Try a bomb";
+        const int hintRange = 72;
+        const int padding = 8;
+        Vector2 size = font.MeasureString(hint);
+
+        foreach (Door door in _doors)
+        {
+            if (!door.IsBombable)
+                continue;
+
+            Rectangle bounds = door.Bounds;
+            Rectangle nearby = bounds;
+            nearby.Inflate(hintRange, hintRange);
+            if (!nearby.Contains(_player.Bounds.Center))
+                continue;
+
+            Vector2 position = door.Direction.ToLowerInvariant() switch
+            {
+                "top" => new Vector2(bounds.Center.X - size.X / 2, bounds.Bottom + padding),
+                "bottom" => new Vector2(bounds.Center.X - size.X / 2, bounds.Top - size.Y - padding),
+                "left" => new Vector2(bounds.Right + padding, bounds.Center.Y - size.Y / 2),
+                _ => new Vector2(bounds.Left - size.X - padding, bounds.Center.Y - size.Y / 2)
+            };
+            spriteBatch.DrawString(font, hint, position + Vector2.One, Color.Black);
+            spriteBatch.DrawString(font, hint, position, Color.White);
+        }
     }
 
     public void Reset()

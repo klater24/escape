@@ -1,6 +1,6 @@
-# Escape — Sprint 3
+# Escape
 
-CSE 3902 team game prototype. This sprint demonstrates a controllable player, three enemies and a boss, five pickups, four projectile types, ten stationary block types, and coordinated reset.
+CSE 3902 team dungeon game with top-down and side-view rooms, sword combat, item collection, and an inventory.
 
 See [DESIGN.md](DESIGN.md) for architecture, team responsibilities, reset behavior, and the manual verification checklist. The team requirements link is in [REQUIREMENTS.md](REQUIREMENTS.md).
 
@@ -54,34 +54,30 @@ Movement keys repeat while held. Other actions occur once per press. Use the num
 Enter Room4 through the right doorway in Room3
 Use A/D or the left/right arrows to walk and Space to jump
 Gravity replaces up/down movement in this room
-Cross the platforms to collect the rupee and key, then return through the left doorway
+Jump right up the brick stairs. The rupee is on the middle step and the key is on the top step. Return through the left doorway.
 The room layout, pickups, and connections come from `Content/Levels/Room4.json`
 Normal four-direction movement returns when you leave, and room changes use the existing camera animation
 
-## What to demonstrate
+## Player movement and combat
 
-- **Player:** spawns at the room's JSON position. PlayerStateMachine controls idle, walking, attacking, and damaged states; PlayerSprites handles animation. Top-down movement uses elapsed time. Attacks last 0.48 seconds, with damage active from 0.12 to 0.36 seconds; damage reactions last 0.72 seconds.
-- **Enemies:** All enemies placed in the active room are shown, move, and animate together. The Knight moves in random cardinal directions, the Flying Demon moves in eight directions with varying speed, the Forester alternates between walking and pausing, and the Sorcerer moves in random cardinal directions.
-- **Boss:** the Sorcerer raises a firing event every two seconds while active. RoomCombat requests shots aimed toward Link. Changing rooms clears existing projectiles.
-- **Pickups:** All pickups placed in the active room are shown and updated together. Book, Key, Watch, Heart, and Potion bob six pixels around their starting positions on a two-second cycle. Heart and Potion also change image frames.
-- **Blocks:** grass, dirt, stone, brick, water, wood, sand, ice, metal, and platform. Only the selected block is shown; blocks remain stationary. All three selectors wrap at either end.
-- **Projectiles:** keys 1-3 use owned arrows, bombs, and boomerangs with inventory/resource checks; X uses equipped items. ProjectileFactory creates shots and ProjectileManager manages their updates, collisions, and removal. Bombs have a configured two-second fuse and one-second explosion; the double-update issue below currently shortens their timing. Boomerangs return to their launch point.
-- **Reset:** R starts a fresh run in Room1, restores player health and starting bombs, clears shots and equipment, and resets pickups, doors, puzzle progress, and map exploration.
-- **Defeated player:** F1-F3 and door transitions do not leave the player’s death room. Press R to reset the scene and revive the player.
-
-Sword and projectile damage, pickup collection, inventory use, and environmental collision are implemented.
+- Link starts at the spawn defined in Room 1. In top-down rooms, a single held direction moves at 90 pixels per second. Perpendicular inputs combine, opposite inputs cancel, and holding both keys for the same direction adds their movement.
+- Z or N swings the sword. Link and the sword animate together using transparent artwork from `LinkOrganized.png`. The attack lasts 0.48 seconds. The sword can hit each enemy once per swing, from 0.12 seconds up to 0.36 seconds.
+- Taking damage normally plays a 0.72-second animation and starts a five-second damage cooldown. At zero health, movement, attacks, item use, and room shortcuts are disabled until restart.
+- The number keys use the bow, bomb, or boomerang through the same ownership and resource checks as equipped-item use with X.
+- A patterned doorway with a “Try a bomb” hint can be opened by a nearby explosion. The hint disappears once it opens.
+- The Sorcerer requests a shot toward Link every two seconds while active. Changing rooms clears active projectiles.
+- `ProjectileFactory` creates shots. `ProjectileManager` handles updates, collisions, and removal.
+- R starts a fresh run in Room 1 with full health and ten bombs. It clears equipment, shots, collected items, door changes, puzzle progress, and map exploration.
 
 ## Known limitations
 
-- ProjectileManager advances projectiles twice per simulation step, speeding up movement and lifetimes. Explosion audio and bomb-wall events use separate checks.
-- Item use is blocked outside gameplay and after defeat, but is allowed during sword attacks and damage reactions.
-- Movement uses elapsed time. Simultaneous directions can produce diagonal movement.
-- Arrow artwork follows its travel direction. Visual alignment should still be checked during gameplay.
-- The bomb uses a static fuse image followed by a static explosion image. The boomerang returns to its launch point, not to a moving player.
+- `ProjectileManager` advances projectiles twice per simulation step, shortening travel times and bomb timers.
+- Link can use items during sword attacks and damage reactions.
+- The boomerang returns to its launch point even if Link moves.
 
 ## Validation and submission
 
-The latest build check completed with zero errors and nine warnings. This does not certify all visual behaviors or a clean-machine setup. Record actual gameplay results using the checklist in [DESIGN.md](DESIGN.md); do not treat planned checks as passed tests.
+Record gameplay results using the checklist in [DESIGN.md](DESIGN.md), including the commit tested.
 
 For the sprint submission, merge the intended work into `main`/`master`, create the GitHub release from that branch, and test the downloaded source ZIP separately before uploading it to Carmen. Each member submits their own peer review, including self-review. Coordinate the grader meeting or permitted task-board evidence separately; these tasks are not verified by this repository.
 
@@ -92,10 +88,6 @@ For the sprint submission, merge the intended work into `main`/`master`, create 
 - F2 includes the demon and Enemy C; F3 includes the boss and a demon. The boss fires toward Link every two seconds and stops when defeated.
 - Link has 3 health with a 5-second damage cooldown. Boss shots hurt Link, including during attacks. R restores health and enemies; changing rooms clears shots.
 - Test all weapons, flashing, defeat, cooldown, reset, and room switching. Enemies turn at solid walls and cannot leave through doorways; Link can still use doors. Arrows and boss shots stop at solid walls; boomerangs turn back. Walls block explosion damage.
-- Z/N attacks Enemy A with the sword. It flashes when hit and is defeated after three hits.
-- Link has 3 health and loses one on enemy contact, with damage feedback and a 5-second cooldown. Health appears in the window title.
-- At zero health, Link cannot move, attack, or use items. R restores player/enemy health and clears combat timers.
-- Test attacks in all four directions, repeated contact, defeat, and reset. Combat applies only to Enemy A.
 
 ## Level Files and Room Configuration
 

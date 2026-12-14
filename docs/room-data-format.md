@@ -34,7 +34,7 @@ movement, gravity, and a grounded jump with Space
 Room4 is the side-view room and is reached through Room3's right doorway
 Its `B` tiles are solid platforms with collisions on every side, while `0`
 tiles leave open air instead of generating background floor tiles
-The bottom boundary catches falls and every ledge can be reached again by jumping
+Room4 uses a solid brick staircase. Each rise is one tile (48 pixels). Jump right from the entry landing to collect the rupee on the middle landing and the key on the top landing.
 Existing camera transitions play on entry and exit, and vertical speed clears
 whenever a room loads so returning to a top-down room restores normal movement
 
@@ -122,9 +122,11 @@ directions. Door trigger bounds currently come from `Room.CreateDoors()`:
 These are room-local rectangles; they are not configurable in JSON. Existing
 navigation prevents another transition until the player leaves doorway bounds.
 
-`Locked` passages require and consume a key when traversed. `Bombable` passages
-draw as solid exterior walls and block player movement, projectiles, and room
-transitions until a bomb explosion overlaps their doorway bounds. Configure
+`Locked` passages require and consume a key when traversed. Sealed `Bombable`
+passages use the patterned tile from `doors.png` and show “Try a bomb” as Link
+approaches. They block player movement, projectiles, and room transitions until
+a bomb explosion overlaps their doorway bounds. The blown-open artwork then
+replaces the patterned tile and the hint disappears. Configure
 both reciprocal doors as `Bombable`. Opening either side reveals both sides
 for the rest of the run, including room revisits; reset restores the walls.
 Enemies remain blocked at all doorways, even after a passage opens.
