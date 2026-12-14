@@ -433,37 +433,39 @@ public class Room
         .Where(door => door.IsBombable)
         .Select(door => (ISolidCollider)new RoomWallCollider(door.Bounds));
 
-    internal void TryPushBlock(Vector2 movement)
-    {
-        if (movement == Vector2.Zero)
-            return;
+  
 
-        // Only allow movement in one direction at a time.
-        if (movement.X != 0 && movement.Y != 0)
-            return;
-
+    
+internal void TryPushBlock(Vector2 movement)
+{
+    if (movement == Vector2.Zero)
+        return;
         Rectangle attempted = _player.Bounds;
 
         attempted.Offset(
             (int)Math.Ceiling(Math.Abs(movement.X)) * Math.Sign(movement.X),
             (int)Math.Ceiling(Math.Abs(movement.Y)) * Math.Sign(movement.Y));
 
-        Block? block = _blocks.Find(block =>
-            block.IsMovable &&
-            block.IsActive &&
-            block.Bounds.Intersects(attempted));
+    Point offset = new Point(
+        Math.Sign(movement.X) * BlockPuzzle.TileSize,
+        Math.Sign(movement.Y) * BlockPuzzle.TileSize
+    );
 
-        if (block == null)
-            return;
 
-        Rectangle destination = block.Bounds;
+    Rectangle attemptedPlayerBounds = _player.Bounds;
 
-        Point offset = new(
-            Math.Sign(movement.X) * BlockPuzzle.TileSize,
-            Math.Sign(movement.Y) * BlockPuzzle.TileSize);
+    attemptedPlayerBounds.Offset(
+        Math.Sign(movement.X),
+        Math.Sign(movement.Y)
+    );
 
-        destination.Offset(offset);
+    Block? block = _blocks.FirstOrDefault(block =>block.IsMovable && block.IsActive &&block.Bounds.Intersects(attemptedPlayerBounds));
 
+if (block == null)
+    return;
+
+Rectangle destination = block.Bounds;
+    destination.Offset(offset);
         if (!BlockPuzzle.Interior.Contains(destination))
             return;
 
@@ -482,8 +484,26 @@ public class Room
         if (_items.Any(item => item.Bounds.Intersects(destination)))
             return;
 
-        block.Position += offset.ToVector2();
-    }
+    if (_exteriorWalls.Any(wall =>wall.Bounds.Intersects(destination)))
+      return;
+
+    if (_doors.Any(door =>!door.CanTraverse(_inventory) &&door.Bounds.Intersects(destination)))
+        return;
+
+    if (_blocks.Any(other =>other != block &&other.IsActive &&other.IsSolid &&other.Bounds.Intersects(destination)))
+        return;
+
+    if (_enemies.OfType<ICollidable>().Any(enemy =>enemy.IsCollisionEnabled &&enemy.Bounds.Intersects(destination)))
+        return;
+
+    if (_items.Any(item =>item.Bounds.Intersects(destination)))
+        return;
+
+    if (_player.Bounds.Intersects(destination))
+        return;
+    block.StartMoving(offset.ToVector2());
+}
+
 
     public void Update(GameTime gameTime)
     {
