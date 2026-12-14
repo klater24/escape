@@ -457,13 +457,12 @@ internal void TryPushBlock(Vector2 movement)
         Math.Sign(movement.Y)
     );
 
-    Block? block = _blocks.FirstOrDefault(block =>
-        block.IsMovable &&
-        block.IsActive &&
-        block.Bounds.Intersects(attemptedPlayerBounds)
-    );
+    Block? block = _blocks.FirstOrDefault(block =>block.IsMovable && block.IsActive &&block.Bounds.Intersects(attemptedPlayerBounds));
 
-    Rectangle destination = block.Bounds;
+if (block == null)
+    return;
+
+Rectangle destination = block.Bounds;
     destination.Offset(offset);
         if (!BlockPuzzle.Interior.Contains(destination))
             return;
