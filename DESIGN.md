@@ -258,6 +258,16 @@ The room provides update, draw, and reset operations for the objects within it. 
 
 When the player touches a door, the manager uses the door's destination room and destination-door information to locate the corresponding spawn position. It then loads the destination room and creates the player at that spawn. This keeps room transitions centralized rather than having the main game class directly construct or manage rooms.
 
+### Door States
+
+DoorStateMachine is the source of truth for a door's state. The supported states are:
+- Open: the passage can be traversed.
+- Locked: traversal requires a key; a successful unlock consumes one key.
+- Bombable: the passage is blocked until a bomb opens it.
+- PuzzleLocked: the passage remains blocked until its associated block puzzle is solved.
+- Bombed: the bombable passage has been opened.
+The state machine owns the rules for traversal, unlocking, and bombing. Door exposes the relevant state checks and delegates state changes to the state machine. LevelManager records passage changes so that opened passages remain open when rooms are revisited.
+
 ### Design Decisions and Component Interaction
 
 The design separates room parsing, room construction, and room management into distinct responsibilities. `RoomParser` handles reading external data, `RoomData` represents the parsed configuration, `Room` constructs the game-world objects, and `LevelManager` controls which room is active.
@@ -375,3 +385,13 @@ The systems interact as follows:
 - `Game1` connects the active level's dungeon map and current room to the HUD and updates the dungeon map during gameplay.
 
 This design separates game data, dungeon exploration, and visual presentation. It also allows the HUD and inventory screen to share the same inventory and dungeon information without duplicating their underlying logic.
+
+### Economy
+
+RupeeWallet owns the player's rupee balance independently of the inventory and HUD. It exposes the current Balance, an Add operation for collecting rupees, and TrySpend for spending them. TrySpend returns whether the requested amount could be paid and only deducts the balance when sufficient rupees are available.
+
+Game1 creates the wallet and registers it with the reset system. The same wallet instance is passed to the HUD, LevelManager, and rooms.
+- Room adds rupees to the wallet when a rupee pickup is collected.
+- Item-use logic receives the wallet's spending operation.
+- HUD reads Balance directly when drawing the rupee counter.
+- A game reset clears the wallet.

@@ -1,14 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using escape.Blocks;
 using escape.Collisions;
 using Microsoft.Xna.Framework.Content;
 using escape.Interfaces;
-using System.Linq;
 using escape.Sounds;
+using escape.Economy;
 
 namespace escape.Levels;
 
@@ -25,9 +21,11 @@ public class LevelManager : IGameResettable
     private readonly Texture2D _exteriorTexture;
     private readonly IInventory _inventory;
     private readonly HashSet<string> _collectedItems = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _solvedPuzzleDoors = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _bombedPassages = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _unlockedPassages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DoorState> _passageStates =
+                                    new(StringComparer.OrdinalIgnoreCase);
+    
+    private readonly HashSet<string> _solvedPuzzleDoors =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly Texture2D _doorsAtlas;
     private static string PassageKey(string roomId, Door door)
     {
@@ -40,19 +38,24 @@ public class LevelManager : IGameResettable
     public void BombWalls(Rectangle blastBounds)
     {
         bool changed = false;
+
         foreach (Door door in CurrentRoom.Doors)
         {
-            if (!door.TryBomb(blastBounds)) continue;
-            _bombedPassages.Add(PassageKey(CurrentRoom.RoomId, door));
+            if (!door.TryBomb(blastBounds))
+                continue;
+
+            _passageStates[PassageKey(CurrentRoom.RoomId, door)] = DoorState.Bombed;
             changed = true;
         }
-        if (changed) RefreshPlayerObstacles();
+
+        if (changed)
+            RefreshPlayerObstacles();
     }
 
     public Room CurrentRoom { get; private set; }
     public event Action? RoomChanged;
     public event Action<string>? RoomChanging;
-    private readonly Action<int> _addRupees;
+    private readonly RupeeWallet _wallet;
     public DungeonMap DungeonMap { get; }
 
     private void RefreshPlayerObstacles()
@@ -68,7 +71,7 @@ public class LevelManager : IGameResettable
     }
 
     public LevelManager(Texture2D blockAtlas, Texture2D doorsAtlas, string levelsDirectory, ContentManager content,
-                            Texture2D itemAtlas, Player player, Texture2D exteriorTexture, IInventory inventory, Action<int> addRupees, Audio audio)
+                            Texture2D itemAtlas, Player player, Texture2D exteriorTexture, IInventory inventory, RupeeWallet wallet, Audio audio)
     {
         _blockAtlas = blockAtlas;
         _doorsAtlas = doorsAtlas;
@@ -78,7 +81,7 @@ public class LevelManager : IGameResettable
         _player = player;
         _exteriorTexture = exteriorTexture;
         _inventory = inventory;
-        _addRupees = addRupees;
+        _wallet = wallet;
         _audio = audio;
         DungeonMap = new DungeonMap(_levelsDirectory);
 
@@ -91,16 +94,25 @@ public class LevelManager : IGameResettable
         RoomData data = RoomParser.Load(filePath);
         DungeonMap.MarkExplored(roomId);
 
-        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _doorsAtlas, _player, _inventory, _addRupees, roomId, _collectedItems, _audio, _solvedPuzzleDoors);
+        CurrentRoom = new Room(data, _blockAtlas, _content, _itemAtlas, _exteriorTexture, _doorsAtlas, _player, _inventory, _wallet, roomId, _collectedItems, _audio, _solvedPuzzleDoors);
        _player.BeforeTopDownMove = CurrentRoom.IsSideScrolling? null: CurrentRoom.TryPushBlock;
         foreach (Door door in CurrentRoom.Doors)
         {
             string passage = PassageKey(roomId, door);
 
-            if (door.IsBombable && _bombedPassages.Contains(passage))
-                door.RestoreBombed();
-            else if (_unlockedPassages.Contains(passage))
-                door.RestoreOpening();
+            if (!_passageStates.TryGetValue(passage, out DoorState state))
+                continue;
+
+            switch (state)
+            {
+                case DoorState.Open:
+                    door.RestoreOpening();
+                    break;
+
+                case DoorState.Bombed:
+                    door.RestoreBombed();
+                    break;
+            }
         }
 
         _currentSpawn = new Vector2(data.SpawnX, data.SpawnY);
@@ -109,8 +121,6 @@ public class LevelManager : IGameResettable
         _player.SetSideScrolling(CurrentRoom.IsSideScrolling);
         RefreshPlayerObstacles();
 
-        _currentSpawn = new Vector2(data.SpawnX, data.SpawnY);
-        _player.Position = _currentSpawn;
         RoomChanged?.Invoke();
     }
 
@@ -168,13 +178,15 @@ public class LevelManager : IGameResettable
                 door.NextRoom,
                 door.NextDoor);
 
-            // Validate the destination before spending a key.
             bool wasLocked = door.IsLocked;
 
-            if (!door.TryUnlock(_inventory)) return false;
+            if (!door.TryUnlock(_inventory))
+                return false;
 
             if (wasLocked)
-                _unlockedPassages.Add(PassageKey(CurrentRoom.RoomId, door));
+            {
+                _passageStates[PassageKey(CurrentRoom.RoomId, door)] = DoorState.Open;
+            }
 
             ChangeRoom(door.NextRoom, spawnPosition);
 
@@ -239,9 +251,8 @@ public void CheckDoorTransitions()
     {
         _doorTransitioned = false;
         _collectedItems.Clear();
-        _bombedPassages.Clear();
+        _passageStates.Clear();
         _solvedPuzzleDoors.Clear();
-        _unlockedPassages.Clear();
         DungeonMap.Reset();
         LoadRoom(StartingRoom);
     }
